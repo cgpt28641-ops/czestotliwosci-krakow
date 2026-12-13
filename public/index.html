@@ -48,6 +48,8 @@
   section.info ul{margin:4px 0;padding-left:18px}
   section.info a{color:var(--acc)}
   .empty{color:var(--mut);text-align:center;padding:20px}
+  .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9) saturate(.6)}
+  .leaflet-container{background:#0b1220}
   .leaflet-popup-content{font:13px/1.35 system-ui,sans-serif}
   footer{color:var(--mut);font-size:12px;text-align:center;padding:4px 12px max(20px,env(safe-area-inset-bottom))}
 </style>
@@ -105,8 +107,8 @@
   let radio="all";
 
   const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([50.06,19.94],9);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
-    maxZoom:18,attribution:'© OpenStreetMap, © CARTO'}).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
   L.control.zoom({position:'bottomright'}).addTo(map);
 
   // Pierścienie 40 i 50 km od Krakowa
