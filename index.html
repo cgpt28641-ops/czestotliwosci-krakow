@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Co złapię w radiu – Kraków ±50 km</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+  :root{--bg:#0b1220;--card:#131c2e;--line:#22304a;--txt:#e5ecf6;--mut:#8ea0bd;--acc:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{padding:14px 16px 8px;padding-top:max(14px,env(safe-area-inset-top))}
+  h1{font-size:19px;margin:0 0 2px}
+  .sub{color:var(--mut);font-size:13px}
+  #map{height:46vh;min-height:260px;margin:0 0 8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .bar{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none}
+  .bar::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:999px;padding:7px 12px;font-size:13px;display:flex;align-items:center;gap:6px}
+  .chip .dot{width:9px;height:9px;border-radius:50%}
+  .chip.off{opacity:.4}
+  .chip.sel{border-color:var(--acc);color:var(--acc)}
+  .row{display:flex;gap:8px;padding:0 12px 8px;align-items:center;flex-wrap:wrap}
+  button.main{background:var(--acc);color:#04121f;border:0;border-radius:10px;padding:9px 12px;font-weight:600;font-size:14px}
+  #where{color:var(--mut);font-size:12.5px}
+  #list{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:10px 12px}
+  .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .nm{font-weight:600}
+  .fq{font:600 17px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--acc);margin:3px 0}
+  .fq.long{font-size:14px}
+  .dial{font-size:12.5px;color:var(--mut)}
+  .tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+  .tag{font-size:11.5px;border-radius:6px;padding:2px 7px;background:#1c2840;color:var(--mut)}
+  .tag.in{background:#123321;color:#4ade80}
+  .tag.edge{background:#3a2a0c;color:#fbbf24}
+  .tag.out{background:#3b1515;color:#f87171}
+  .tag.stara{background:#3b1515;color:#fca5a5}
+  .tag.prawdopodobna{background:#3a2a0c;color:#fcd34d}
+  .tag.pewna{background:#123321;color:#86efac}
+  .tag.tx{background:#0c2a3a;color:#7dd3fc}
+  .note{font-size:13px;color:#c3cfe2;margin-top:6px}
+  .src{font-size:12px;color:var(--mut);margin-top:4px}
+  .src a{color:var(--mut)}
+  .dist{font-size:12px;color:var(--mut);white-space:nowrap;text-align:right}
+  section.info{margin:6px 12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13.5px;color:#c3cfe2}
+  section.info h2{font-size:15px;margin:0 0 6px;color:var(--txt)}
+  section.info ul{margin:4px 0;padding-left:18px}
+  section.info a{color:var(--acc)}
+  .empty{color:var(--mut);text-align:center;padding:20px}
+  .leaflet-popup-content{font:13px/1.35 system-ui,sans-serif}
+  footer{color:var(--mut);font-size:12px;text-align:center;padding:4px 12px max(20px,env(safe-area-inset-bottom))}
+</style>
+</head>
+<body>
+<header>
+  <h1>📻 Co złapię w radiu</h1>
+  <div class="sub">Kraków i okolice (~50 km) · Baofeng K6 i DM-32 · dane z 13.12.2026</div>
+</header>
+
+<div id="map"></div>
+
+<div class="bar" id="cats"></div>
+<div class="bar" id="radios"></div>
+<div class="row">
+  <button class="main" id="locate">📍 Moja lokalizacja</button>
+  <label class="chip"><input type="checkbox" id="onlyIn" style="margin:0"> tylko w zasięgu</label>
+  <label class="chip"><input type="checkbox" id="showR" style="margin:0"> wszystkie zasięgi</label>
+  <span id="where">Liczę od Rynku Głównego</span>
+</div>
+
+<div id="list"></div>
+
+<section class="info">
+  <h2>Jak czytać zasięg</h2>
+  <ul>
+    <li><b>Kółko na mapie</b> to szacowany obszar odbioru na ręczne radio z fabryczną anteną, z poziomu ulicy. Na balkonie, wzgórzu albo z anteną Nagoya będzie wyraźnie dalej.</li>
+    <li><b>Lotnicze:</b> kółko dotyczy naziemnego nadajnika (wieża, zbliżanie). Pilotów w samolotach słychać z 100+ km, bo nadają z wysokości.</li>
+    <li><b>Kolej:</b> każda stacja ma swój nadajnik o małym zasięgu. PKP PLK przechodzi na GSM-R, więc analog z czasem znika.</li>
+    <li><b>Straż i policja:</b> dane są stare. Służby przechodzą na łączność cyfrową z szyfrowaniem, więc może być cisza.</li>
+    <li>Pewność danych: <span class="tag pewna">pewna</span> oficjalny wykaz albo aktualna baza · <span class="tag prawdopodobna">prawdopodobna</span> nieoficjalne źródło · <span class="tag stara">stara</span> sprzed lat, do sprawdzenia nasłuchem.</li>
+  </ul>
+  <h2>Ważne</h2>
+  <ul>
+    <li>Na częstotliwościach lotniczych, kolejowych, służb i PMR446 <b>tylko słuchasz</b>. Licencja krótkofalarska pozwala nadawać tylko w pasmach amatorskich (pozycje oznaczone <span class="tag tx">TX z licencją</span>).</li>
+    <li>Treści zasłyszanych rozmów służb nie wolno ujawniać ani wykorzystywać.</li>
+    <li>Kanały lotnicze 8,33 kHz: w radiu wpisz częstotliwość z pola „ustaw”. K6 i DM-32 nie mają kroku 8,33, ale odbierają ten kanał na najbliższej wartości.</li>
+  </ul>
+</section>
+
+<section class="info">
+  <h2>Źródła</h2>
+  <ul id="sources"></ul>
+</section>
+
+<footer>Dane orientacyjne. Zgłaszaj poprawki w repozytorium.</footer>
+
+<script src="vendor/leaflet.js"></script>
+<script src="data.js"></script>
+<script>
+(function(){
+  const RYNEK=[50.0617,19.9373];
+  let me=RYNEK.slice(), meIsGps=false;
+  const activeCats=new Set(Object.keys(CATS));
+  let radio="all";
+
+  const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([50.06,19.94],9);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+    maxZoom:18,attribution:'© OpenStreetMap, © CARTO'}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+
+  // Pierścienie 40 i 50 km od Krakowa
+  [40,50].forEach(k=>L.circle(RYNEK,{radius:k*1000,color:'#475569',weight:1,dashArray:'4 6',fill:false,interactive:false}).addTo(map));
+
+  const layer=L.layerGroup().addTo(map);
+  let meMarker=null;
+
+  function km(a,b){const R=6371,t=Math.PI/180,dl=(b[0]-a[0])*t,dn=(b[1]-a[1])*t;
+    const x=Math.sin(dl/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
+  function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+  function status(s){
+    if(s.local) return {d:null,cls:'in',txt:'lokalnie, do ~'+s.r+' km'};
+    const d=km(me,s.pos);
+    if(d<=s.r*0.75) return {d,cls:'in',txt:'w zasięgu'};
+    if(d<=s.r*1.25) return {d,cls:'edge',txt:'na granicy'};
+    return {d,cls:'out',txt:'raczej poza zasięgiem'};
+  }
+  function radioOk(s){
+    const r=s.radio||'both';
+    if(radio==='all') return true;
+    if(radio==='k6') return r==='both';
+    return true; // dm32 odbiera wszystko z listy
+  }
+
+  // Filtry
+  const cats=document.getElementById('cats');
+  Object.entries(CATS).forEach(([k,c])=>{
+    const b=document.createElement('button');b.className='chip';
+    b.innerHTML='<span class="dot" style="background:'+c.color+'"></span>'+c.name;
+    b.onclick=()=>{activeCats.has(k)?activeCats.delete(k):activeCats.add(k);b.classList.toggle('off');render();};
+    cats.appendChild(b);
+  });
+  const radios=document.getElementById('radios');
+  [['all','Oba radia'],['k6','Baofeng K6'],['dm32','DM-32 (z DMR)']].forEach(([k,n])=>{
+    const b=document.createElement('button');b.className='chip'+(k==='all'?' sel':'');b.textContent=n;b.dataset.k=k;
+    b.onclick=()=>{radio=k;[...radios.children].forEach(x=>x.classList.toggle('sel',x.dataset.k===k));render();};
+    radios.appendChild(b);
+  });
+  document.getElementById('onlyIn').onchange=render;
+  document.getElementById('showR').onchange=render;
+  let focus=null; const focusLayer=L.layerGroup().addTo(map);
+  function showRange(s){focusLayer.clearLayers();focus=s;const c=CATS[s.cat].color;
+    L.circle(s.pos,{radius:s.r*1000,color:c,weight:2,fillColor:c,fillOpacity:.12,interactive:false}).addTo(focusLayer);}
+
+  document.getElementById('locate').onclick=()=>{
+    const w=document.getElementById('where');
+    if(!navigator.geolocation){w.textContent='Brak GPS w przeglądarce';return;}
+    w.textContent='Szukam…';
+    navigator.geolocation.getCurrentPosition(p=>{
+      me=[p.coords.latitude,p.coords.longitude];meIsGps=true;
+      w.textContent='Liczę od Twojej lokalizacji ('+km(RYNEK,me).toFixed(1)+' km od Rynku)';
+      map.setView(me,10);render();
+    },e=>{w.textContent='Nie udało się pobrać lokalizacji';},{enableHighAccuracy:true,timeout:10000});
+  };
+
+  // Źródła
+  document.getElementById('sources').innerHTML=Object.values(SOURCES)
+    .map(s=>'<li><a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.name)+'</a></li>').join('');
+
+  function render(){
+    layer.clearLayers();
+    if(meMarker) map.removeLayer(meMarker);
+    meMarker=L.circleMarker(me,{radius:7,color:'#fff',weight:2,fillColor:'#38bdf8',fillOpacity:1}).addTo(map)
+      .bindPopup(meIsGps?'Ty':'Rynek Główny (punkt odniesienia)');
+
+    const onlyIn=document.getElementById('onlyIn').checked;
+    let items=STATIONS.filter(s=>activeCats.has(s.cat)&&radioOk(s)).map(s=>({s,st:status(s)}));
+    if(onlyIn) items=items.filter(x=>x.st.cls!=='out');
+    items.sort((a,b)=>(a.st.cls==='out')-(b.st.cls==='out')||(a.st.d??1e9)-(b.st.d??1e9));
+
+    const drawn=new Set();
+    items.forEach(({s})=>{
+      const c=CATS[s.cat].color;
+      if(s.local) return;
+      const key=s.pos.join()+s.cat+s.r;
+      if(document.getElementById('showR').checked && !drawn.has(key)){
+        drawn.add(key);
+        L.circle(s.pos,{radius:s.r*1000,color:c,weight:1,opacity:.6,fillColor:c,fillOpacity:.06,interactive:false}).addTo(layer);
+      }
+      L.circleMarker(s.pos,{radius:6,color:'#0b1220',weight:1.5,fillColor:c,fillOpacity:1})
+        .bindPopup('<b>'+esc(s.name)+'</b><br>'+esc(s.f)+' MHz '+esc(s.mod)+'<br>zasięg ~'+s.r+' km').on('click',()=>showRange(s)).addTo(layer);
+    });
+
+    const list=document.getElementById('list');
+    if(!items.length){list.innerHTML='<div class="empty">Nic nie pasuje do filtrów</div>';return;}
+    list.innerHTML=items.map(({s,st},i)=>{
+      const c=CATS[s.cat];
+      const radioTxt=(s.radio==='dm32')?'tylko DM-32':(s.mod==='AM'?'K6 + DM-32 (AM)':'K6 + DM-32');
+      const srcs=s.src.map(k=>'<a href="'+esc(SOURCES[k].url)+'" target="_blank" rel="noopener">'+esc(SOURCES[k].name)+'</a>').join(' · ');
+      return '<div class="card" style="--c:'+c.color+'" data-i="'+STATIONS.indexOf(s)+'">'
+        +'<div class="top"><div class="nm">'+esc(s.name)+'</div><div class="dist">'+(st.d==null?'':st.d.toFixed(1)+' km')+'</div></div>'
+        +'<div class="fq'+(s.f.length>20?' long':'')+'">'+esc(s.f)+' <span style="font-size:12px;color:var(--mut)">MHz '+esc(s.mod)+'</span></div>'
+        +(s.dial&&s.dial!==s.f?'<div class="dial">ustaw: '+esc(s.dial)+'</div>':'')
+        +'<div class="tags"><span class="tag '+st.cls+'">'+st.txt+'</span>'
+        +'<span class="tag">'+c.name+'</span><span class="tag">'+radioTxt+'</span>'
+        +'<span class="tag '+s.conf+'">'+s.conf+'</span>'
+        +(s.tx?'<span class="tag tx">TX z licencją</span>':'<span class="tag">tylko nasłuch</span>')+'</div>'
+        +(s.note?'<div class="note">'+esc(s.note)+'</div>':'')
+        +'<div class="src">Źródło: '+srcs+'</div></div>';
+    }).join('');
+    list.querySelectorAll('.card').forEach(el=>el.onclick=e=>{
+      if(e.target.tagName==='A') return;
+      const s=STATIONS[+el.dataset.i]; if(s.local) return;
+      showRange(s);map.fitBounds(L.latLng(s.pos).toBounds(s.r*2000));window.scrollTo({top:0,behavior:'smooth'});
+    });
+  }
+  render();
+})();
+</script>
+</body>
+</html>
