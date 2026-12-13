@@ -203,7 +203,13 @@
     drawStations(items);
     drawReports();
     const list = $("list");
-    list.innerHTML = items.length ? items.map(({ s, st }) => card(s, st)).join("") : '<div class="empty">Nic nie pasuje do filtrów</div>';
+    let bandHtml = "";
+    const qn = parseFloat(q.replace(",", "."));
+    if (/^\d{2,3}([.,]\d+)?$/.test(q) && qn >= 30 && qn <= 1000) {
+      const b = bandOf(qn);
+      bandHtml = `<div class="bandinfo"><b>${qn.toString()} MHz</b> – ${b ? esc(b[2]) + ` <small>(${b[0]}–${b[1]} MHz, ${esc(b[3])})</small>` : "brak danych o tym zakresie"}<br><small>Przeznaczenie pasma wg tabeli <a href="https://diver.net.pl/czestotliwosci" target="_blank" rel="noopener">diver.net.pl</a> – to nie znaczy, że ktoś tu na pewno nadaje w Krakowie.</small></div>`;
+    }
+    list.innerHTML = bandHtml + (items.length ? items.map(({ s, st }) => card(s, st)).join("") : '<div class="empty">Nic nie pasuje do filtrów</div>');
     renderNow();
     updateExportBar();
   }

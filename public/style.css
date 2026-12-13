@@ -91,3 +91,6 @@ dialog select,dialog input,dialog textarea{width:100%;background:#0f1729;border:
 .stars button.on{border-color:var(--acc);color:var(--acc);background:#0c2a3a}
 .dlgacts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .legend{font-size:11.5px;color:var(--mut);padding:0 12px 6px}
+
+.bandinfo{background:#0f2a3d;border:1px solid #1e5a80;border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.45}
+.bandinfo a{color:#7dd3fc}
