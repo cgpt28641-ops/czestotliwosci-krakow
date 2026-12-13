@@ -1,0 +1,388 @@
+(function () {
+  "use strict";
+  const RYNEK = [50.0617, 19.9373];
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  // ---------- stan ----------
+  let me = RYNEK.slice(), meIsGps = false;
+  const activeCats = new Set(LS.get("ck_cats", Object.keys(CATS)));
+  let radio = LS.get("ck_radio", "all");
+  const picked = new Set(LS.get("ck_picked", []));
+  let focusId = null;
+  let reports = LS.get("ck_reports_cache", []);
+  const losCache = new Map(); // id -> wynik
+  const PLACE = { ulica: { f: 1, h: 1.5 }, balkon: { f: 1.3, h: 10 }, wysoko: { f: 1.7, h: 35 }, wzgorze: { f: 1.6, h: 1.5 }, samochod: { f: 1.35, h: 2 } };
+  const ANT = { fabryczna: 1, nagoya: 1.25 };
+  $("place").value = LS.get("ck_place", "ulica");
+  $("ant").value = LS.get("ck_ant", "fabryczna");
+  $("ddate").textContent = DATA_DATE;
+
+  const byId = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
+
+  // ---------- mapa ----------
+  const map = L.map("map", { zoomControl: false }).setView([50.06, 19.94], 9);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+  L.control.zoom({ position: "bottomright" }).addTo(map);
+  [40, 50].forEach((k) => L.circle(RYNEK, { radius: k * 1000, color: "#475569", weight: 1, dashArray: "4 6", fill: false, interactive: false }).addTo(map));
+  const stLayer = L.layerGroup().addTo(map);
+  const rangeLayer = L.layerGroup().addTo(map);
+  const focusLayer = L.layerGroup().addTo(map);
+  const repLayer = L.layerGroup().addTo(map);
+  const planeLayer = L.layerGroup();
+  let meMarker = null;
+
+  // ---------- narzędzia ----------
+  const km = (a, b) => Terrain.distKm(a, b);
+  function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("show"), 1800); }
+  function effR(s) { return s.r * PLACE[$("place").value].f * ANT[$("ant").value]; }
+  function status(s) {
+    if (s.local) return { d: null, cls: "in", txt: s.cat === "sat" ? "podczas przelotu" : "lokalnie, do ~" + s.r + " km" };
+    const d = km(me, s.pos), r = effR(s);
+    if (d <= r * 0.75) return { d, cls: "in", txt: "w zasięgu" };
+    if (d <= r * 1.25) return { d, cls: "edge", txt: "na granicy" };
+    return { d, cls: "out", txt: "raczej poza zasięgiem" };
+  }
+  function radioOk(s) {
+    if (radio === "k6") return s.radio !== "dm32";
+    return true;
+  }
+  function mainFreq(s) { return s.chans && s.chans[0] ? s.chans[0][0] : parseFloat(s.f); }
+  function repStats(id) {
+    let y = 0, n = 0, near = 0;
+    for (const r of reports) if (r.station === id) { r.heard ? y++ : n++; if (r.heard && km(me, [r.lat, r.lon]) < 5) near++; }
+    return { y, n, near };
+  }
+  function matches(s, q) {
+    if (!q) return true;
+    q = q.toLowerCase().replace(",", ".");
+    const num = parseFloat(q);
+    if (!isNaN(num) && /^\d/.test(q)) {
+      if ((s.chans || []).some((c) => c[0].toFixed(4).startsWith(q) || (c[4] && c[4].toFixed(4).startsWith(q)))) return true;
+      if ((s.f + " " + (s.dial || "")).replace(/,/g, ".").includes(q)) return true;
+    }
+    const strip = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l");
+    return strip([s.name, s.note, s.dial, CATS[s.cat].name, s.id].join(" ")).includes(strip(q));
+  }
+
+  // ---------- "Teraz włącz" ----------
+  function activeNow(s, now) {
+    const h = now.getHours(), dow = now.getDay(), mon = now.getMonth() + 1;
+    switch (s.when) {
+      case "always": return [1, "nadaje cały czas"];
+      case "day": return h >= 6 && h < 23 ? [0.8, "ruch w ciągu dnia"] : [0.25, "w nocy mało ruchu"];
+      case "weekend": return (dow === 0 || dow === 6) && h >= 9 && h < 18 && mon >= 4 && mon <= 10 ? [0.7, "weekend w sezonie"] : [0.05, "głównie weekendy IV–X"];
+      case "pass": return [0.02, "tylko przy przelocie"];
+      default: return [0.15, "sporadycznie"];
+    }
+  }
+  function renderNow() {
+    const now = new Date();
+    $("nowwhen").textContent = now.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) + (meIsGps ? " · Twoja lokalizacja" : " · od Rynku");
+    const confW = { pewna: 1, prawdopodobna: 0.75, stara: 0.4 };
+    const stW = { in: 1, edge: 0.55, out: 0.1 };
+    const scored = STATIONS.filter(radioOk).map((s) => {
+      const st = status(s), [a, why] = activeNow(s, now), rs = repStats(s.id);
+      let sc = a * stW[st.cls] * confW[s.conf] * (s.local ? 0.6 : 1) + Math.min(rs.near, 5) * 0.08 - (rs.n > rs.y + 2 ? 0.2 : 0);
+      const lc = losCache.get(s.id);
+      if (lc && lc.state === "bad") sc *= 0.5;
+      return { s, sc, why: rs.near ? `${why} · ${rs.near} raport(y) obok` : why };
+    }).sort((a, b) => b.sc - a.sc);
+    const seen = new Set(), top = [];
+    for (const x of scored) { const k = mainFreq(x.s).toFixed(3); if (seen.has(k)) continue; seen.add(k); top.push(x); if (top.length === 6) break; }
+    $("nowlist").innerHTML = top.map(({ s, why }) => `<div class="nowitem" style="--c:${CATS[s.cat].color}" data-id="${s.id}">
+      <div class="f">${esc((s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s).toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0")))}</div>
+      <div class="n">${esc(s.name)}</div><div class="w">${esc(why)}</div></div>`).join("");
+    $("nowlist").querySelectorAll(".nowitem").forEach((el) => (el.onclick = () => focus(el.dataset.id, true)));
+  }
+
+  // ---------- filtry ----------
+  const cats = $("cats");
+  Object.entries(CATS).forEach(([k, c]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (activeCats.has(k) ? "" : " off");
+    b.innerHTML = `<span class="dot" style="background:${c.color}"></span>${c.name}`;
+    b.onclick = () => { activeCats.has(k) ? activeCats.delete(k) : activeCats.add(k); b.classList.toggle("off"); LS.set("ck_cats", [...activeCats]); render(); };
+    cats.appendChild(b);
+  });
+  const radios = $("radios");
+  [["all", "Oba radia"], ["k6", "Baofeng K6"], ["dm32", "DM-32 (z DMR)"]].forEach(([k, n]) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (k === radio ? " sel" : ""); b.textContent = n; b.dataset.k = k;
+    b.onclick = () => { radio = k; LS.set("ck_radio", k); [...radios.children].forEach((x) => x.classList.toggle("sel", x.dataset.k === k)); render(); };
+    radios.appendChild(b);
+  });
+  $("onlyIn").onchange = render;
+  $("q").oninput = () => { clearTimeout(render.t); render.t = setTimeout(render, 150); };
+  $("place").onchange = () => { LS.set("ck_place", $("place").value); losCache.clear(); render(); if (meIsGps) runLos(); };
+  $("ant").onchange = () => { LS.set("ck_ant", $("ant").value); render(); };
+
+  $("locate").onclick = () => {
+    const w = $("where");
+    if (!navigator.geolocation) { w.textContent = "Brak GPS w przeglądarce"; return; }
+    w.textContent = "Szukam…";
+    navigator.geolocation.getCurrentPosition((p) => {
+      me = [p.coords.latitude, p.coords.longitude]; meIsGps = true;
+      w.textContent = `Liczę od Twojej lokalizacji (${km(RYNEK, me).toFixed(1)} km od Rynku) · sprawdzam teren…`;
+      map.setView(me, 10); losCache.clear(); render(); runLos();
+    }, () => { w.textContent = "Nie udało się pobrać lokalizacji – sprawdź zgodę na lokalizację."; }, { enableHighAccuracy: true, timeout: 12000 });
+  };
+
+  // ---------- linia widoczności dla Twojej pozycji ----------
+  async function runLos() {
+    const hb = PLACE[$("place").value].h;
+    const cand = STATIONS.filter((s) => !s.local && km(me, s.pos) < 95);
+    let done = 0;
+    for (const s of cand) {
+      try { losCache.set(s.id, await Terrain.los(s.pos, s.h || 25, me, hb, mainFreq(s))); } catch (e) { losCache.set(s.id, { state: "err" }); }
+      if (++done % 8 === 0) render();
+    }
+    $("where").textContent = `Liczę od Twojej lokalizacji (${km(RYNEK, me).toFixed(1)} km od Rynku) · teren sprawdzony`;
+    render();
+  }
+  function losTag(id) {
+    const l = losCache.get(id);
+    if (!l) return "";
+    if (l.state === "err") return `<span class="tag">teren: brak danych</span>`;
+    const t = { ok: ["los-ok", "teren: widać"], mid: ["los-mid", `teren: na styk (${l.at} km)`], bad: ["los-bad", `teren: zasłonięte ${l.at} km od nadajnika`] }[l.state];
+    return `<span class="tag ${t[0]}" title="zapas ${l.margin} m">${t[1]}</span>`;
+  }
+
+  // ---------- render ----------
+  function drawStations(items) {
+    stLayer.clearLayers(); rangeLayer.clearLayers();
+    if (meMarker) map.removeLayer(meMarker);
+    meMarker = L.circleMarker(me, { radius: 7, color: "#fff", weight: 2, fillColor: "#38bdf8", fillOpacity: 1 }).addTo(map).bindPopup(meIsGps ? "Ty" : "Rynek Główny (punkt odniesienia)");
+    const showR = $("tRanges").classList.contains("on"), drawn = new Set();
+    items.forEach(({ s }) => {
+      if (s.local) return;
+      const c = CATS[s.cat].color;
+      if (showR) {
+        const key = s.pos.join() + s.r;
+        if (!drawn.has(key)) { drawn.add(key); L.circle(s.pos, { radius: effR(s) * 1000, color: c, weight: 1, opacity: 0.5, fillColor: c, fillOpacity: 0.04, interactive: false }).addTo(rangeLayer); }
+      }
+      L.circleMarker(s.pos, { radius: 6, color: "#0b1220", weight: 1.5, fillColor: c, fillOpacity: 1 })
+        .bindPopup(`<b>${esc(s.name)}</b><br>${esc(s.f)} MHz ${esc(s.mod)}<br>zasięg ~${Math.round(effR(s))} km`)
+        .on("click", () => focus(s.id, false)).addTo(stLayer);
+    });
+  }
+
+  function card(s, st) {
+    const c = CATS[s.cat];
+    const radioTxt = s.radio === "dm32" ? "tylko DM-32" : s.mod === "AM" ? "K6 + DM-32 (AM)" : "K6 + DM-32";
+    const srcs = s.src.map((k) => `<a href="${esc(SOURCES[k].url)}" target="_blank" rel="noopener">${esc(SOURCES[k].name)}</a>`).join(" · ");
+    const rs = repStats(s.id);
+    const canPick = (s.chans || []).length > 0;
+    return `<div class="card${picked.has(s.id) ? " picked" : ""}" style="--c:${c.color}" data-id="${s.id}">
+      <div class="top"><div class="nm">${esc(s.name)}</div><div class="dist">${st.d == null ? "" : st.d.toFixed(1) + " km"}</div></div>
+      <div class="fq${s.f.length > 20 ? " long" : ""}" data-copy="${esc(s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s))}" title="Dotknij, żeby skopiować">${esc(s.f)} <small>MHz ${esc(s.mod)}</small></div>
+      ${s.dial && s.dial !== s.f ? `<div class="dial">ustaw: ${esc(s.dial)}</div>` : ""}
+      <div class="tags"><span class="tag ${st.cls}">${st.txt}</span>${losTag(s.id)}
+        <span class="tag">${c.name}</span><span class="tag">${radioTxt}</span><span class="tag ${s.conf}">${s.conf}</span>
+        ${s.tx ? '<span class="tag tx">TX z licencją</span>' : '<span class="tag">tylko nasłuch</span>'}
+        ${rs.y + rs.n ? `<span class="tag rep">raporty: ${rs.y}✓ ${rs.n}✗</span>` : ""}</div>
+      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+      <div class="src">Źródło: ${srcs}</div>
+      <div class="acts">
+        <button class="yes" data-act="yes">✓ Słyszę</button><button class="no" data-act="no">✗ Nie słyszę</button>
+        ${s.local ? "" : '<button data-act="terrain">⛰️ Zasięg z terenem</button>'}
+        ${canPick ? `<label><input type="checkbox" data-act="pick" ${picked.has(s.id) ? "checked" : ""}> do radia</label>` : ""}
+      </div></div>`;
+  }
+
+  function render() {
+    const q = $("q").value.trim(), onlyIn = $("onlyIn").checked;
+    let items = STATIONS.filter((s) => activeCats.has(s.cat) && radioOk(s) && matches(s, q)).map((s) => ({ s, st: status(s) }));
+    if (onlyIn) items = items.filter((x) => x.st.cls !== "out" && (losCache.get(x.s.id)?.state !== "bad"));
+    const rank = { in: 0, edge: 1, out: 2 };
+    items.sort((a, b) => rank[a.st.cls] - rank[b.st.cls] || (a.s.local - b.s.local) || (a.st.d ?? 0) - (b.st.d ?? 0));
+    drawStations(items);
+    drawReports();
+    const list = $("list");
+    list.innerHTML = items.length ? items.map(({ s, st }) => card(s, st)).join("") : '<div class="empty">Nic nie pasuje do filtrów</div>';
+    renderNow();
+    updateExportBar();
+  }
+
+  // delegacja zdarzeń na liście
+  $("list").addEventListener("click", (e) => {
+    const cardEl = e.target.closest(".card"); if (!cardEl) return;
+    const s = byId[cardEl.dataset.id];
+    const act = e.target.dataset.act;
+    if (e.target.closest(".fq")) {
+      const v = e.target.closest(".fq").dataset.copy;
+      (navigator.clipboard ? navigator.clipboard.writeText(String(v)) : Promise.reject()).then(() => toast("Skopiowano " + v), () => toast(String(v)));
+      return;
+    }
+    if (e.target.tagName === "A") return;
+    if (act === "pick") { e.target.checked ? picked.add(s.id) : picked.delete(s.id); LS.set("ck_picked", [...picked]); cardEl.classList.toggle("picked", e.target.checked); updateExportBar(); return; }
+    if (e.target.closest("label")) return;
+    if (act === "yes" || act === "no") return openReport(s, act === "yes");
+    if (act === "terrain") return terrainRange(s, e.target);
+    if (!s.local) focus(s.id, true);
+  });
+
+  function focus(id, scroll) {
+    const s = byId[id]; if (!s) return;
+    focusId = id; focusLayer.clearLayers();
+    if (!s.local) {
+      const c = CATS[s.cat].color;
+      L.circle(s.pos, { radius: effR(s) * 1000, color: c, weight: 2, fillColor: c, fillOpacity: 0.1, interactive: false }).addTo(focusLayer);
+      map.fitBounds(L.latLng(s.pos).toBounds(effR(s) * 2200));
+    }
+    $("legend").innerHTML = `Pokazuję: <b>${esc(s.name)}</b> · raporty tylko dla tej stacji · <a href="#" id="unfocus" style="color:var(--acc)">pokaż wszystko</a>`;
+    $("unfocus").onclick = (ev) => { ev.preventDefault(); focusId = null; focusLayer.clearLayers(); $("legend").textContent = "Dotknij stację na mapie lub na liście, żeby zobaczyć jej zasięg."; drawReports(); };
+    drawReports();
+    if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function terrainRange(s, btn) {
+    btn.disabled = true; const old = btn.textContent; btn.textContent = "⛰️ Liczę…";
+    try {
+      const hb = PLACE[$("place").value].h;
+      const maxKm = Math.min(95, effR(s) * 1.5);
+      const pts = await Terrain.viewshed(s.pos, s.h || 25, hb, maxKm, 120, (p) => (btn.textContent = `⛰️ ${Math.round(p * 100)}%`));
+      focus(s.id, true);
+      const c = CATS[s.cat].color;
+      L.polygon(pts, { color: c, weight: 2, dashArray: "5 4", fillColor: c, fillOpacity: 0.18 }).addTo(focusLayer)
+        .bindPopup(`Linia widoczności z ${esc(s.name)} (antena ${s.h || 25} m, Ty ${hb} m nad terenem, maks. ${Math.round(maxKm)} km). Poza obszarem odbiór możliwy dzięki odbiciom, ale słabszy.`);
+      $("legend").insertAdjacentHTML("beforeend", " · <span style='color:#e5ecf6'>przerywana linia = zasięg z terenem</span>");
+      toast("Policzone z mapy wysokości");
+    } catch (e) { toast("Nie udało się pobrać danych terenu"); }
+    btn.disabled = false; btn.textContent = old;
+  }
+
+  // ---------- raporty odbioru ----------
+  function drawReports() {
+    repLayer.clearLayers();
+    if (!$("tReports").classList.contains("on")) return;
+    const queued = LS.get("ck_queue", []);
+    const all = reports.concat(queued.map((r) => ({ ...r, pending: true })));
+    for (const r of all) {
+      if (focusId && r.station !== focusId) continue;
+      const s = byId[r.station]; if (!s || !activeCats.has(s.cat)) continue;
+      const col = r.heard ? ["#ef4444", "#f97316", "#facc15", "#a3e635", "#22c55e"][Math.max(0, (r.q || 3) - 1)] : "#64748b";
+      L.circleMarker([r.lat, r.lon], { radius: r.heard ? 5 : 4, color: r.heard ? "#0b1220" : "#f87171", weight: r.heard ? 1 : 2, fillColor: col, fillOpacity: r.pending ? 0.5 : 0.95 })
+        .bindPopup(`<b>${esc(s.name)}</b><br>${r.heard ? "słychać, jakość " + r.q + "/5" : "nie słychać"} · ${esc((r.radio || "").toUpperCase())}<br>${new Date(r.t).toLocaleString("pl-PL")}${r.note ? "<br>„" + esc(r.note) + "”" : ""}${r.nick ? "<br>— " + esc(r.nick) : ""}${r.pending ? "<br><i>czeka na wysłanie</i>" : ""}`)
+        .addTo(repLayer);
+    }
+  }
+  async function loadReports() {
+    try {
+      const since = Date.now() - 180 * 864e5;
+      const r = await fetch("/api/reports?since=" + since, { cache: "no-store" });
+      if (!r.ok) throw 0;
+      reports = (await r.json()).reports || [];
+      LS.set("ck_reports_cache", reports.slice(0, 1500));
+      render();
+    } catch { /* offline – zostaje kopia */ }
+  }
+  async function flushQueue() {
+    const q = LS.get("ck_queue", []);
+    if (!q.length || !navigator.onLine) return;
+    try {
+      const r = await fetch("/api/reports", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(q) });
+      if (r.ok) { LS.set("ck_queue", []); toast(`Wysłano ${q.length} raport(y)`); loadReports(); }
+    } catch {}
+  }
+
+  let repCtx = null, repQ = 3;
+  const stars = $("stars");
+  for (let i = 1; i <= 5; i++) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = i;
+    b.onclick = () => { repQ = i; [...stars.children].forEach((x, j) => x.classList.toggle("on", j < i)); };
+    stars.appendChild(b);
+  }
+  function openReport(s, heard) {
+    if (!meIsGps) {
+      toast("Najpierw ustaw lokalizację 📍");
+      $("locate").click();
+      return;
+    }
+    repCtx = { s, heard };
+    $("rtitle").textContent = (heard ? "✓ Słyszę: " : "✗ Nie słyszę: ") + s.name;
+    $("rheardwrap").style.display = heard ? "" : "none";
+    repQ = 3; [...stars.children].forEach((x, j) => x.classList.toggle("on", j < 3));
+    $("rradio").value = LS.get("ck_lastradio", s.radio === "dm32" ? "dm32" : "dm32");
+    $("rnick").value = LS.get("ck_nick", "");
+    $("rnote").value = "";
+    $("rloc").textContent = `Pozycja: ${me[0].toFixed(3)}, ${me[1].toFixed(3)} (zaokrąglona) · miejsce: ${$("place").selectedOptions[0].text} · ${$("ant").selectedOptions[0].text}`;
+    $("dlg").showModal();
+  }
+  $("dlg").addEventListener("close", async () => {
+    if ($("dlg").returnValue !== "ok" || !repCtx) return;
+    const rep = {
+      station: repCtx.s.id, heard: repCtx.heard, q: repCtx.heard ? repQ : 0, t: Date.now(),
+      lat: Math.round(me[0] * 1000) / 1000, lon: Math.round(me[1] * 1000) / 1000,
+      radio: $("rradio").value, ant: $("ant").value, place: $("place").value === "wysoko" ? "budynek" : $("place").value,
+      note: $("rnote").value.trim(), nick: $("rnick").value.trim(),
+    };
+    LS.set("ck_lastradio", rep.radio); LS.set("ck_nick", rep.nick);
+    const q = LS.get("ck_queue", []); q.push(rep); LS.set("ck_queue", q);
+    drawReports(); toast("Zapisano raport");
+    await flushQueue();
+    render();
+  });
+  $("tReports").onclick = (e) => { e.currentTarget.classList.toggle("on"); drawReports(); };
+  $("tRanges").onclick = (e) => { e.currentTarget.classList.toggle("on"); render(); };
+
+  // ---------- samoloty ----------
+  let planeTimer = null;
+  $("tPlanes").onclick = (e) => {
+    const on = e.currentTarget.classList.toggle("on");
+    if (on) { planeLayer.addTo(map); loadPlanes(); planeTimer = setInterval(loadPlanes, 15000); }
+    else { clearInterval(planeTimer); map.removeLayer(planeLayer); planeLayer.clearLayers(); }
+  };
+  async function loadPlanes() {
+    try {
+      const c = map.getCenter();
+      const r = await fetch(`/api/planes?lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&nm=70`, { cache: "no-store" });
+      const d = await r.json();
+      planeLayer.clearLayers();
+      for (const a of d.ac || []) {
+        const altM = a.alt == null ? null : Math.round(a.alt * 0.3048);
+        const fl = a.alt == null ? "?" : a.alt === 0 ? "ziemia" : a.alt >= 6000 ? "FL" + Math.round(a.alt / 100) : altM + " m";
+        const icon = L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
+          html: `<div class="plane" style="transform:rotate(${(a.track || 0) - 45}deg)">✈</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>` });
+        const hint = a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
+        L.marker([a.lat, a.lon], { icon }).bindPopup(`<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`).addTo(planeLayer);
+      }
+      $("legend").textContent = `✈️ ${d.ac ? d.ac.length : 0} samolotów w promieniu ~130 km · źródło: ${d.src || "brak"} · odświeżanie co 15 s`;
+    } catch { $("legend").textContent = "✈️ Brak danych o samolotach (offline?)"; }
+  }
+
+  // ---------- eksport ----------
+  function selected() { return STATIONS.filter((s) => picked.has(s.id)); }
+  function updateExportBar() {
+    const n = picked.size;
+    $("exportbar").classList.toggle("show", n > 0);
+    const ch = Export.collect(selected()).length;
+    $("selcount").textContent = `${n} stacji · ${ch} kanałów do radia`;
+  }
+  $("exDm32").onclick = () => {
+    const r = Export.dm32(selected());
+    Export.download("DM-32 kanaly.csv", r.channels);
+    setTimeout(() => Export.download("DM-32 strefy.csv", r.zones), 600);
+    toast(`DM-32: ${r.count} kanałów, ${r.zonesCount} stref`);
+  };
+  $("exChirp").onclick = () => { const r = Export.chirp(selected()); Export.download("CHIRP kanaly.csv", r.csv); toast(`CHIRP: ${r.count} kanałów${r.skipped ? ` (pominięto ${r.skipped} DMR)` : ""}`); };
+  $("exTxt").onclick = () => { const r = Export.txt(selected()); Export.download("kanaly do radia.txt", r.txt, "text/plain"); toast(`TXT: ${r.count} kanałów`); };
+  $("exClear").onclick = () => { picked.clear(); LS.set("ck_picked", []); render(); };
+
+  // ---------- źródła, sieć, PWA ----------
+  $("sources").innerHTML = Object.values(SOURCES).map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></li>`).join("");
+  function netState() { const on = navigator.onLine; $("net").textContent = on ? "online" : "offline"; $("net").classList.toggle("off", !on); if (on) flushQueue(); }
+  addEventListener("online", netState); addEventListener("offline", netState); netState();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  setInterval(renderNow, 60000);
+
+  render();
+  loadReports();
+  flushQueue();
+  // kafelki terenu na zapas (do pracy offline) – po chwili, żeby nie spowalniać startu
+  setTimeout(() => { if (navigator.onLine && !LS.get("ck_terrain_v1", false)) Terrain.prefetchKrakow().then(() => LS.set("ck_terrain_v1", true)).catch(() => {}); }, 5000);
+})();
