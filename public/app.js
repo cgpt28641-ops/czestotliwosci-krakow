@@ -199,7 +199,7 @@
     let items = STATIONS.filter((s) => activeCats.has(s.cat) && radioOk(s) && matches(s, q)).map((s) => ({ s, st: status(s) }));
     if (onlyIn) items = items.filter((x) => x.st.cls !== "out" && (losCache.get(x.s.id)?.state !== "bad"));
     const rank = { in: 0, edge: 1, out: 2 };
-    items.sort((a, b) => rank[a.st.cls] - rank[b.st.cls] || (a.s.local - b.s.local) || (a.st.d ?? 0) - (b.st.d ?? 0));
+    items.sort((a, b) => rank[a.st.cls] - rank[b.st.cls] || (!!a.s.local - !!b.s.local) || (a.st.d ?? 0) - (b.st.d ?? 0));
     drawStations(items);
     drawReports();
     const list = $("list");
