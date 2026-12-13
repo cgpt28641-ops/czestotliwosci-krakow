@@ -26,6 +26,7 @@ section.now h2 small{color:var(--mut);font-weight:400}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#131c2e;color:var(--txt)}
 .leaflet-popup-content a{color:var(--acc)}
 .plane{font-size:18px;line-height:18px;color:#fde68a;text-shadow:0 0 3px #000;transform-origin:center}
+.plane.heli{transform:none;font-size:17px}
 .plabel{font:10.5px ui-monospace,monospace;color:#fde68a;white-space:nowrap;text-shadow:0 0 3px #000,0 0 2px #000}
 .bar{display:flex;gap:6px;overflow-x:auto;padding:6px 12px;scrollbar-width:none}
 .bar::-webkit-scrollbar{display:none}

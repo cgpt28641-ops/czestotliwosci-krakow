@@ -331,6 +331,7 @@
   $("tRanges").onclick = (e) => { e.currentTarget.classList.toggle("on"); render(); };
 
   // ---------- samoloty ----------
+  const HELI = /^(B06|B06T|B407|B412|B429|B505|EC20|EC30|EC35|EC45|EC55|H125|H130|H135|H145|H160|AS50|AS55|AS65|A109|A119|A139|A169|AW09|AW39|S70|S76|S92|H60|W3|MI2|MI8|MI17|R22|R44|R66|K226|SW4|BK17)$/i;
   let planeTimer = null;
   $("tPlanes").onclick = (e) => {
     const on = e.currentTarget.classList.toggle("on");
@@ -346,9 +347,13 @@
       for (const a of d.ac || []) {
         const altM = a.alt == null ? null : Math.round(a.alt * 0.3048);
         const fl = a.alt == null ? "?" : a.alt === 0 ? "ziemia" : a.alt >= 6000 ? "FL" + Math.round(a.alt / 100) : altM + " m";
+        const heli = HELI.test(a.type || "");
         const icon = L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
-          html: `<div class="plane" style="transform:rotate(${(a.track || 0) - 45}deg)">✈</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>` });
-        const hint = a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
+          html: heli ? `<div class="plane heli">🚁</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>`
+                     : `<div class="plane" style="transform:rotate(${(a.track || 0) - 45}deg)">✈</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>` });
+        const nearKrk = km([a.lat, a.lon], [50.0617, 19.9373]) < 20;
+        const hint = heli ? (nearKrk ? "Śmigłowiec nad Krakowem: zwykle Wieża 123.250 (strefa lotniska), czasem Zbliżanie 121.075" : "Śmigłowiec poza miastem: zwykle Kraków Informacja 119.275 (FIS)")
+          : a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
         L.marker([a.lat, a.lon], { icon }).bindPopup(`<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`).addTo(planeLayer);
       }
       $("legend").textContent = `✈️ ${d.ac ? d.ac.length : 0} samolotów w promieniu ~130 km · źródło: ${d.src || "brak"} · odświeżanie co 15 s`;
