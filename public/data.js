@@ -20,6 +20,7 @@ const SOURCES = {
   rb: { name: "RepeaterBook", url: "https://www.repeaterbook.com/row_repeaters/details.php?ID=6257&state_id=PL" },
   ariss: { name: "ARISS – status stacji na ISS (11.12.2026)", url: "https://www.ariss.org/current-status-of-iss-stations.html" },
   pkp: { name: "czestotliwosci.pl.tl – PKP (+ elektronikjk.pl)", url: "https://czestotliwosci.pl.tl/PKP.htm" },
+  gsmr: { name: "gsmonline.pl – harmonogram GSM-R PKP PLK (II 2026)", url: "https://gsmonline.pl/artykuly/w-polsce-startuje-przestarzaly-gsm-r-budowa-potrwa-4-lata-projekt-rozpoczal-sie-18-lat-temu" },
   forum: { name: "forumkolejowe.pl (2021)", url: "https://forumkolejowe.pl/" },
   psp: { name: "czestotliwosci.pl.tl – Straż Pożarna", url: "https://czestotliwosci.pl.tl/Stra%26%23380%3B-Po%26%23380%3Barna.htm" },
   psp_dmr: { name: "KP PSP Oświęcim / WIŁ KW PSP Kraków – Łączność cyfrowa w PSP (IX 2025)", url: "https://www.gov.pl/web/kppsp-oswiecim/lacznosc-cyfrowa-w-strazy-pozarnej" },
@@ -156,8 +157,9 @@ const STATIONS = [
     note: "Obrazki SSTV i łączności ze szkołami – tylko w zapowiedzianych terminach." },
 
   // ===================== KOLEJ (analog PKP PLK – stopniowo zastępowany przez GSM-R) =====================
-  { id: "pkp-krk-gl", cat: "kolej", name: "Kraków Główny", f: "150.100 / 150.150 / 150.375 / 150.575", dial: "kanały 1, 2, 5, 7 · manewry 150.925", mod: "FM", pos: KRK_GL, r: 7, h: 12, when: "day", conf: "prawdopodobna", src: ["pkp"],
-    chans: [[150.1, "PKP K1", "FM"], [150.15, "PKP K2", "FM"], [150.375, "PKP K5", "FM"], [150.575, "PKP K7", "FM"], [150.925, "PKP MAN", "FM"]] },
+  { id: "pkp-krk-gl", cat: "kolej", name: "Kraków Główny", f: "150.100 / 150.150 / 150.375 / 150.575", dial: "kanały 1, 2, 5, 7 · manewry 150.925", mod: "FM", pos: KRK_GL, r: 7, h: 12, when: "day", conf: "prawdopodobna", src: ["pkp", "gsmr"],
+    chans: [[150.1, "PKP K1", "FM"], [150.15, "PKP K2", "FM"], [150.375, "PKP K5", "FM"], [150.575, "PKP K7", "FM"], [150.925, "PKP MAN", "FM"]],
+    note: "Radiotelefony kolejowe pracują w kanałach szerokich (Wide 25 kHz). Rozmowy są krótkie, między nimi kilka minut ciszy. PKP PLK używa analogu 150 MHz do końca 2029 r.; po przejściu linii na GSM-R analog na niej milknie (oba systemy nie działają równolegle)." },
   { id: "pkp-plaszow", cat: "kolej", name: "Kraków Płaszów", f: "150.150 / 150.375 / 150.450", dial: "kanały 2, 5, 6", mod: "FM", pos: [50.0335, 19.9750], r: 7, h: 12, when: "day", conf: "prawdopodobna", src: ["pkp"],
     chans: [[150.45, "PKP K6", "FM"]] },
   { id: "pkp-biezanow", cat: "kolej", name: "Kraków Bieżanów", f: "150.150", dial: "kanał 2", mod: "FM", pos: [50.0217, 20.0291], r: 6, h: 12, when: "day", conf: "prawdopodobna", src: ["pkp"], chans: [] },
