@@ -479,28 +479,76 @@
   let planeTimer = null;
   $("tPlanes").onclick = (e) => {
     const on = e.currentTarget.classList.toggle("on");
-    if (on) { planeLayer.addTo(map); loadPlanes(); planeTimer = setInterval(loadPlanes, 15000); }
-    else { clearInterval(planeTimer); map.removeLayer(planeLayer); planeLayer.clearLayers(); }
+    if (on) { planeLayer.addTo(map); loadPlanes(); planeTimer = setInterval(loadPlanes, 10000); }
+    else { clearInterval(planeTimer); clearInterval(animTimer); animTimer = null; map.removeLayer(planeLayer); planeLayer.clearLayers(); planes.clear(); }
   };
+  // sylwetki z góry (dziób do góry, obracane wg kursu)
+  const AC_JET = '<path d="M12 1.8c.9 0 1.4 1 1.4 2.2v5.1l8 4.7v2.1l-8-2.4v4.6l2.3 1.7v1.6L12 20.4l-3.7 1v-1.6l2.3-1.7v-4.6l-8 2.4v-2.1l8-4.7V4c0-1.2.5-2.2 1.4-2.2z"/>';
+  const AC_LIGHT = '<path d="M12 3c.7 0 1.1.8 1.1 1.7V8.6h8.1v2.3l-8.1 1v4.6l2.6 1.3v1.8l-3.7-.6-3.7.6v-1.8l2.6-1.3v-4.6l-8.1-1V8.6h8.1V4.7C10.9 3.8 11.3 3 12 3z"/>';
+  const AC_HELI = '<circle class="disc" cx="12" cy="10" r="9"/><path d="M12 5.6c2 0 3.2 1.9 3.2 4.4 0 2.2-1 3.8-2.1 4.4v5.2h2.5v1.8H8.4v-1.8h2.5v-5.2c-1.1-.6-2.1-2.2-2.1-4.4 0-2.5 1.2-4.4 3.2-4.4z"/><path class="rotor" d="M3 10h18M12 1v18"/>';
+  const LIGHT = /^(C15\d|C17\d|C18\d|C20\d|C21\d|P28\w|PA\d\d|DA\d\d|DA4\w|SR2\d|EV97|EVSS|WT9|WT10|S22T|NG5|SIRA|TB\d+|M20\w|BE\d\d|AAT3|ULAC|GLID|ZLIN|Z\d\d\d|PNR\d|VL3|DV20|AT\d)$/i;
+  // Samoloty poruszają się płynnie: między odświeżeniami (co 10 s) pozycja jest przewidywana z prędkości i kursu,
+  // a po nowych danych ewentualna różnica wygasza się przez 2 s zamiast skoku.
+  const planes = new Map(); // hex -> { m, lat, lon, gs, track, t, off:[dlat,dlon], offT, html }
+  function predict(p, now) {
+    const dt = Math.min(Math.max((now - p.t) / 1000, 0), 40);
+    if (!p.gs || p.track == null || dt === 0) return [p.lat, p.lon];
+    const d = p.gs * 0.514444 * dt, tr = (p.track * Math.PI) / 180;
+    return [p.lat + (d * Math.cos(tr)) / 111320, p.lon + (d * Math.sin(tr)) / (111320 * Math.cos((p.lat * Math.PI) / 180))];
+  }
+  function animPlanes() {
+    if (document.hidden || !map.hasLayer(planeLayer)) return;
+    const now = Date.now(), b = map.getBounds().pad(0.2);
+    for (const p of planes.values()) {
+      const [la, lo] = predict(p, now), k = Math.max(0, 1 - (now - p.offT) / 2000);
+      const pos = [la + p.off[0] * k, lo + p.off[1] * k];
+      if (b.contains(pos) || b.contains(p.m.getLatLng())) p.m.setLatLng(pos);
+    }
+  }
+  let animTimer = null;
   async function loadPlanes() {
     try {
       const c = map.getCenter();
-      const r = await fetch(`/api/planes?lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&nm=70`, { cache: "no-store" });
-      const d = await r.json();
-      planeLayer.clearLayers();
+      const r = await fetch(`/api/planes?lat=${c.lat.toFixed(1)}&lon=${c.lng.toFixed(1)}&nm=70`, { cache: "no-store" });
+      const d = await r.json(), now = Date.now(), seen = new Set();
       for (const a of d.ac || []) {
+        seen.add(a.hex);
         const altM = a.alt == null ? null : Math.round(a.alt * 0.3048);
         const fl = a.alt == null ? "?" : a.alt === 0 ? "ziemia" : a.alt >= 6000 ? "FL" + Math.round(a.alt / 100) : altM + " m";
-        const heli = HELI.test(a.type || "");
-        const icon = L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
-          html: heli ? `<div class="plane heli">H</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>`
-                     : `<div class="plane" style="transform:rotate(${(a.track || 0) - 45}deg)">✈</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>` });
+        const heli = HELI.test(a.type || "") || a.cat === "A7";
+        const small = !heli && (a.cat === "A1" || a.cat === "B1" || a.cat === "B4" || LIGHT.test(a.type || ""));
+        const col = heli ? "#ff7a59" : a.alt != null && a.alt < 5000 ? "#f5a524" : a.alt != null && a.alt < 20000 ? "#f1e6c8" : "#9aa3b0";
+        const path = heli ? AC_HELI : small ? AC_LIGHT : AC_JET;
+        const html = `<svg class="ac${heli ? " heli" : ""}${a.alt === 0 ? " gnd" : ""}" viewBox="0 0 24 24" style="--ac:${col}">${path}</svg>`
+          + (a.alt === 0 ? "" : `<div class="plabel"><b>${esc(a.flight || a.reg || a.hex)}</b> ${fl}</div>`);
         const nearKrk = km([a.lat, a.lon], [50.0617, 19.9373]) < 20;
         const hint = heli ? (nearKrk ? "Śmigłowiec nad Krakowem: zwykle Wieża 123.250 (strefa lotniska), czasem Zbliżanie 121.075" : "Śmigłowiec poza miastem: zwykle Kraków Informacja 119.275 (FIS)")
           : a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
-        L.marker([a.lat, a.lon], { icon }).bindPopup(`<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`).addTo(planeLayer);
+        const pop = `<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`;
+        const t = now - (a.age || 0) * 1000 - Math.min(Math.max(now - (d.time || now), 0), 20000);
+        let p = planes.get(a.hex);
+        if (!p) {
+          const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "acwrap", iconSize: [26, 26], iconAnchor: [13, 13], html }) }).bindPopup(pop).addTo(planeLayer);
+          p = { m, html, off: [0, 0], offT: 0 };
+          planes.set(a.hex, p);
+          Object.assign(p, { lat: a.lat, lon: a.lon, gs: a.alt === 0 ? 0 : a.gs, track: a.track, t });
+        } else {
+          const cur = p.m.getLatLng();
+          Object.assign(p, { lat: a.lat, lon: a.lon, gs: a.alt === 0 ? 0 : a.gs, track: a.track, t });
+          const [nl, nn] = predict(p, now);
+          const dl = cur.lat - nl, dn = cur.lng - nn;
+          // duży rozjazd (> ~3 km) – przeskok, mały – płynne wyrównanie
+          p.off = Math.abs(dl) < 0.03 && Math.abs(dn) < 0.045 ? [dl, dn] : [0, 0]; p.offT = now;
+          if (p.html !== html) { p.m.setIcon(L.divIcon({ className: "acwrap", iconSize: [26, 26], iconAnchor: [13, 13], html })); p.html = html; }
+          p.m.setPopupContent(pop);
+        }
+        const svg = p.m.getElement() && p.m.getElement().querySelector(".ac");
+        if (svg && !heli) svg.style.transform = `rotate(${a.track || 0}deg)`;
       }
-      $("legend").textContent = `${d.ac ? d.ac.length : 0} samolotów w promieniu ~130 km · źródło: ${d.src || "brak"} · odświeżanie co 15 s`;
+      for (const [hex, p] of planes) if (!seen.has(hex)) { planeLayer.removeLayer(p.m); planes.delete(hex); }
+      animPlanes();
+      if (!animTimer) animTimer = setInterval(animPlanes, 250);
+      $("legend").textContent = `${planes.size} maszyn w promieniu ~130 km (pomarańczowe – nisko, jasne – średnio, szare – wysoko, czerwone – śmigłowce) · źródła: ${d.src || "brak"}. Maszyn bez nadajnika ADS-B (np. część śmigłowców LPR i wojska) nie widać.`;
     } catch { $("legend").textContent = "Brak danych o samolotach (offline?)"; }
   }
 

@@ -27,28 +27,45 @@ async function planes(url, ctx) {
   const hit = await cache.match(key);
   if (hit) return hit;
 
+  // Oba źródła naraz – mają różne sieci odbiorników, razem widzą więcej maszyn.
   const sources = [
     `https://api.adsb.lol/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${nm}`,
     `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${nm}`,
   ];
-  for (const src of sources) {
+  const results = await Promise.all(sources.map(async (src) => {
     try {
-      const r = await fetch(src, { headers: { "user-agent": "czestotliwosci-krakow (hobby radio map)" }, cf: { cacheTtl: 10 } });
-      if (!r.ok) continue;
+      const r = await fetch(src, { headers: { "user-agent": "czestotliwosci-krakow (hobby radio map)" }, cf: { cacheTtl: 5 } });
+      if (!r.ok) return null;
       const d = await r.json();
-      const list = (d.ac || d.aircraft || [])
-        .filter((a) => typeof a.lat === "number" && typeof a.lon === "number")
-        .map((a) => ({
-          hex: a.hex, flight: (a.flight || "").trim(), type: a.t || "", reg: a.r || "",
-          lat: a.lat, lon: a.lon, alt: a.alt_baro === "ground" ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
-          gs: a.gs ?? null, track: a.track ?? null, squawk: a.squawk || "",
-        }));
-      const res = new Response(JSON.stringify({ src: new URL(src).host, time: Date.now(), ac: list }), {
-        headers: { ...JSON_HEADERS, "cache-control": "public, max-age=15" },
+      return { host: new URL(src).host, ac: d.ac || d.aircraft || [] };
+    } catch (e) { return null; }
+  }));
+  const ok = results.filter(Boolean);
+  if (ok.length) {
+    const byHex = new Map();
+    for (const { ac } of ok) for (const a of ac) {
+      // pozycja bieżąca albo ostatnia znana sprzed < 60 s
+      const lp = a.lastPosition && a.lastPosition.seen_pos < 60 ? a.lastPosition : null;
+      const la = typeof a.lat === "number" ? a.lat : lp && lp.lat, lo = typeof a.lon === "number" ? a.lon : lp && lp.lon;
+      if (typeof la !== "number" || typeof lo !== "number") continue;
+      const age = a.seen_pos ?? (lp ? lp.seen_pos : 99);
+      const prev = byHex.get(a.hex);
+      if (prev && prev.age <= age) { // uzupełnij brakujące pola z drugiego źródła
+        prev.type ||= a.t || ""; prev.reg ||= a.r || ""; prev.cat ||= a.category || ""; prev.flight ||= (a.flight || "").trim();
+        continue;
+      }
+      byHex.set(a.hex, {
+        hex: a.hex, flight: (a.flight || "").trim() || (prev && prev.flight) || "", type: a.t || (prev && prev.type) || "",
+        reg: a.r || (prev && prev.reg) || "", cat: a.category || (prev && prev.cat) || "", desc: a.desc || "",
+        lat: la, lon: lo, alt: a.alt_baro === "ground" ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
+        gs: a.gs ?? null, track: a.track ?? a.true_heading ?? null, squawk: a.squawk || "", age,
       });
-      ctx.waitUntil(cache.put(key, res.clone()));
-      return res;
-    } catch (e) { /* spróbuj następnego źródła */ }
+    }
+    const res = new Response(JSON.stringify({ src: ok.map((x) => x.host).join(" + "), time: Date.now(), ac: [...byHex.values()] }), {
+      headers: { ...JSON_HEADERS, "cache-control": "public, max-age=8" },
+    });
+    ctx.waitUntil(cache.put(key, res.clone()));
+    return res;
   }
   return json({ error: "Brak danych ADS-B (źródła niedostępne)", ac: [] }, 502);
 }
