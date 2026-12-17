@@ -30,14 +30,14 @@
   const modelable = (s) => !s.local && s.cat !== "sat";
   $("place").value = LS.get("ck_place", "ulica");
   $("ant").value = LS.get("ck_ant", "fabryczna");
-  $("ddate").textContent = DATA_DATE;
+  $("ddate").textContent = DATA_DATE.split(" ")[0];
 
   const byId = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
 
   // ---------- mapa ----------
   const map = L.map("map", { zoomControl: false }).setView([50.06, 19.94], 9);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
-  L.control.zoom({ position: "bottomright" }).addTo(map);
+  L.control.zoom({ position: "bottomleft" }).addTo(map);
   [40, 50].forEach((k) => L.circle(RYNEK, { radius: k * 1000, color: "#475569", weight: 1, dashArray: "4 6", fill: false, interactive: false }).addTo(map));
   const stLayer = L.layerGroup().addTo(map);
   const rangeLayer = L.layerGroup().addTo(map);
@@ -45,6 +45,31 @@
   const repLayer = L.layerGroup().addTo(map);
   const planeLayer = L.layerGroup();
   let meMarker = null;
+
+  // ---------- ikony kategorii (linie, kolor z kategorii) ----------
+  const ICON_PATHS = {
+    lot: '<path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5v5l-2 1.5V21l3.5-1 3.5 1v-1.5l-2-1.5v-5z"/>',
+    amat: '<path d="M12 21V11"/><circle cx="12" cy="9" r="1.6"/><path d="M8.5 12.5a5 5 0 0 1 0-7M15.5 5.5a5 5 0 0 1 0 7M5.7 15.3a9 9 0 0 1 0-12.6M18.3 2.7a9 9 0 0 1 0 12.6"/>',
+    sat: '<rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(45 12 12)"/><path d="M4 4l4 4M16 16l4 4M2.5 9.5l3-3 4 4-3 3zM14.5 21.5l3-3-4-4-3 3z"/>',
+    kolej: '<rect x="6" y="3" width="12" height="13" rx="3"/><path d="M6 11h12M9 20l-2 2M15 20l2 2M9 16v2M15 16v2"/><circle cx="9.5" cy="13.5" r=".6"/><circle cx="14.5" cy="13.5" r=".6"/>',
+    psp: '<path d="M12 22c4 0 7-2.8 7-7 0-4.5-4-7-4.5-11-2.5 2-3.5 4.5-3.5 6.5C10 9 9 8 8.5 6.5 6.5 8.5 5 11.5 5 15c0 4.2 3 7 7 7z"/>',
+    med: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7.5v9M7.5 12h9"/>',
+    pol: '<path d="M12 2.5l8 3v6c0 5-3.5 8.6-8 10-4.5-1.4-8-5-8-10v-6z"/><path d="M12 8l1.2 2.5 2.7.3-2 1.9.6 2.7L12 14l-2.5 1.4.6-2.7-2-1.9 2.7-.3z"/>',
+    sm: '<path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M10 21v-6h4v6"/>',
+    gopr: '<path d="M2 20l7-12 4 6 3-4 6 10z"/><path d="M7.5 10.5l1.5 1.5 1.5-1.5"/>',
+    kryzys: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+    lasy: '<path d="M12 2l6 9h-3.5l4.5 7H5l4.5-7H6z"/><path d="M12 18v4"/>',
+    firmy: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+    pmr: '<rect x="7" y="7" width="10" height="15" rx="2"/><path d="M14 7V2M10 11h4M10 14h4"/>',
+  };
+  const icon = (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.amat}</svg>`;
+  // dekoracyjna „fala” – jaśniejsza, im mocniejszy sygnał (0–4)
+  const WAVE_H = [5, 9, 6, 13, 8, 17, 11, 15, 7, 12, 5, 9, 4];
+  function wave(n) {
+    const lit = Math.round((n / 4) * WAVE_H.length);
+    return `<svg class="wave" viewBox="0 0 ${WAVE_H.length * 5} 20" aria-hidden="true">${WAVE_H.map((h, i) =>
+      `<rect x="${i * 5 + 1}" y="${10 - h / 2}" width="2.2" height="${h}" rx="1.1"${i < lit ? "" : ' class="d"'}/>`).join("")}</svg>`;
+  }
 
   // ---------- narzędzia ----------
   const km = (a, b) => Terrain.distKm(a, b);
@@ -105,7 +130,7 @@
   }
   function renderNow() {
     const now = new Date();
-    $("nowwhen").textContent = now.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) + (meIsGps ? " · Twoja lokalizacja" : " · od Rynku");
+    $("nowwhen").textContent = now.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }) ;
     const confW = { pewna: 1, prawdopodobna: 0.75, stara: 0.4 };
     const stW = { in: 1, edge: 0.55, out: 0.1 };
     const scored = STATIONS.filter(radioOk).map((s) => {
@@ -116,8 +141,8 @@
     const seen = new Set(), top = [];
     for (const x of scored) { const k = mainFreq(x.s).toFixed(3); if (seen.has(k)) continue; seen.add(k); top.push(x); if (top.length === 6) break; }
     $("nowlist").innerHTML = top.map(({ s, why }) => `<div class="nowitem" style="--c:${CATS[s.cat].color}" data-id="${s.id}">
-      <div class="f">${esc((s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s).toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0")))}</div>
-      <div class="n">${esc(s.name)}</div><div class="w"><i></i>${esc(why)}</div></div>`).join("");
+      <div class="nt"><div class="f">${esc((s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s).toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0")))} <small>MHz</small></div>
+      <div class="n">${esc(s.name)} <span>· ${esc(why)}</span></div></div>${wave(level(status(s), losCache.get(s.id)))}</div>`).join("");
     $("nowlist").querySelectorAll(".nowitem").forEach((el) => (el.onclick = () => focus(el.dataset.id, true)));
   }
 
@@ -128,23 +153,23 @@
     cats.querySelectorAll(".chip.cat").forEach((b) => b.classList.toggle("off", !on));
     LS.set("ck_cats", [...activeCats]); render();
   };
-  [["Wszystkie", true], ["Żadna", false]].forEach(([n, on]) => {
+  [["wszystkie", true], ["żadna", false]].forEach(([n, on]) => {
     const b = document.createElement("button");
-    b.className = "chip allnone"; b.textContent = n; b.onclick = () => setAllCats(on);
-    cats.appendChild(b);
+    b.className = "allnone"; b.textContent = n; b.onclick = () => setAllCats(on);
+    $("catall").appendChild(b);
   });
   Object.entries(CATS).forEach(([k, c]) => {
     const b = document.createElement("button");
     b.className = "chip cat" + (activeCats.has(k) ? "" : " off");
     b.style.setProperty("--c", c.color);
-    b.innerHTML = `<span class="dot" style="background:${c.color}"></span>${c.name}`;
+    b.innerHTML = `${icon(k)}<span>${c.name}</span>`;
     b.onclick = () => { activeCats.has(k) ? activeCats.delete(k) : activeCats.add(k); b.classList.toggle("off"); LS.set("ck_cats", [...activeCats]); render(); };
     cats.appendChild(b);
   });
   const radios = $("radios");
-  [["all", "Oba radia"], ["k6", "Baofeng K6"], ["dm32", "DM-32 (z DMR)"]].forEach(([k, n]) => {
+  [["k6", "Baofeng K6"], ["dm32", "DM-32 (DMR)"], ["all", "Oba radia"]].forEach(([k, n]) => {
     const b = document.createElement("button");
-    b.className = "chip" + (k === radio ? " sel" : ""); b.textContent = n; b.dataset.k = k;
+    b.className = "segb" + (k === radio ? " sel" : ""); b.textContent = n; b.dataset.k = k;
     b.onclick = () => { radio = k; LS.set("ck_radio", k); [...radios.children].forEach((x) => x.classList.toggle("sel", x.dataset.k === k)); render(); };
     radios.appendChild(b);
   });
@@ -185,6 +210,10 @@
     render();
   }
   // poziom sygnału: 0–4 kreski
+  function level(st, l) {
+    if (l && !l.err) return l.margin >= 20 ? 4 : l.margin >= 10 ? 3 : l.margin >= 4 ? 2 : l.margin >= 0 ? 1 : 0;
+    return st.cls === "in" ? 3 : st.cls === "edge" ? 1 : 0;
+  }
   function bars(st, l) {
     let n;
     if (l && !l.err) n = l.margin >= 20 ? 4 : l.margin >= 10 ? 3 : l.margin >= 4 ? 2 : l.margin >= 0 ? 1 : 0;
@@ -200,6 +229,16 @@
     if (l.Lb < 6) return [`<span title="${tip}">w zasięgu wzroku</span>`];
     return [`<span title="${tip}">teren częściowo zasłania</span>`];
   }
+
+  function updLoc() {
+    $("locname").textContent = meIsGps ? "Twoja lokalizacja" : "Rynek Główny, Kraków";
+    $("locant").textContent = "Antena " + $("ant").selectedOptions[0].text.toLowerCase();
+    $("locradio").textContent = (radio === "k6" ? "Baofeng K6" : radio === "dm32" ? "Baofeng DM-32" : "Baofeng K6 / DM-32") + " · " + $("place").selectedOptions[0].text;
+  }
+  const tick = () => { $("clock").textContent = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" }); };
+  tick(); setInterval(tick, 10000);
+  const setHdr = () => { document.documentElement.style.setProperty("--hdr", document.querySelector(".hdr").offsetHeight + "px"); map.invalidateSize(); };
+  addEventListener("resize", setHdr); setHdr();
 
   // ---------- render ----------
   function drawStations(items) {
@@ -226,26 +265,31 @@
     const c = CATS[s.cat];
     const radioTxt = s.radio === "none" ? "szyfrowane – nie do odsłuchu" : s.radio === "dm32" ? "tylko DM-32" : "K6 + DM-32";
     const srcs = s.src.map((k) => `<a href="${esc(SOURCES[k].url)}" target="_blank" rel="noopener">${esc(SOURCES[k].name)}</a>`).join(" · ");
-    const rs = repStats(s.id), l = losCache.get(s.id);
-    const canPick = (s.chans || []).length > 0;
-    const dbm = l && !l.err ? `<span class="dbm">${String(l.dbm).replace("-", "−")} dBm</span>` : "";
-    const meta = [...losMeta(s.id), radioTxt, s.tx ? '<span class="txok">TX z licencją</span>' : "tylko nasłuch"];
-    if (rs.y + rs.n) meta.push(`raporty: ${rs.y} tak / ${rs.n} nie`);
-    return `<article class="card${picked.has(s.id) ? " picked" : ""}" style="--c:${c.color}" data-id="${s.id}">
-      <div class="top"><div class="cat"><i></i>${esc(c.name)}</div><div class="dist">${st.d == null ? "" : st.d.toFixed(1) + " km"}</div></div>
+    const rs = repStats(s.id), l = losCache.get(s.id), n = level(st, l);
+    const canPick = (s.chans || []).length > 0, isPicked = picked.has(s.id);
+    const dbm = l && !l.err ? `${String(l.dbm).replace("-", "−")} dBm · ` : "";
+    const tags = [CONF_TXT[s.conf] || s.conf, ...losMeta(s.id), radioTxt, s.tx ? "TX z licencją" : "tylko nasłuch"];
+    if (rs.y + rs.n) tags.push(`raporty: ${rs.y} tak / ${rs.n} nie`);
+    const long = s.f.length > 20;
+    const unit = /^[\d.]+$/.test(s.f) ? `<small>MHz</small>` : "";
+    return `<article class="card${isPicked ? " picked" : ""}${focusId === s.id ? " focus" : ""}" style="--c:${c.color}" data-id="${s.id}">
+      <div class="top">${icon(s.cat)}<span>${esc(c.name)}</span>${st.d == null ? "" : `<span class="dist">· ${st.d.toFixed(1)} km${meIsGps ? "" : " od Rynku"}</span>`}</div>
       <div class="nm">${esc(s.name)}</div>
       <div class="fqrow">
-        <div class="fq${s.f.length > 20 ? " long" : ""}" data-copy="${esc(s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s))}" title="Kliknij, żeby skopiować">${esc(s.f)}<small>MHz ${esc(s.mod)}</small></div>
-        <div class="sig ${st.cls}">${bars(st, l)}<span class="sigtxt">${esc(st.txt)}</span>${dbm}</div>
+        <div class="fq${long ? " long" : ""}" data-copy="${esc(s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s))}" title="Kliknij, żeby skopiować">${esc(s.f)}${long ? "" : unit}${long ? "" : `<span class="mod">${esc(s.mod)}</span>`}</div>
+        ${s.radio === "none" ? "" : wave(n)}
       </div>
+      ${long ? `<div class="modl">MHz · ${esc(s.mod)}</div>` : ""}
+      <div class="sig ${st.cls}">${bars(st, l)}<span>${dbm}${esc(st.txt)}</span></div>
       ${s.dial && s.dial !== s.f ? `<div class="dial">Ustaw: <span>${esc(s.dial)}</span></div>` : ""}
-      <div class="meta"><span class="conf ${s.conf}">${CONF_TXT[s.conf] || s.conf}</span>${meta.map((x) => `<span>${x}</span>`).join("")}</div>
+      <div class="tags">${tags.map((x, i) => `<span class="tag${i === 0 ? " conf " + s.conf : ""}">${x}</span>`).join("")}</div>
       ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
       <div class="src">Źródło: ${srcs}</div>
       <div class="acts">
-        <button class="yes" data-act="yes">Słyszę</button><button class="no" data-act="no">Nie słyszę</button>
-        ${modelable(s) ? '<button data-act="terrain">Mapa zasięgu</button>' : ""}
-        ${canPick ? `<label><input type="checkbox" data-act="pick" ${picked.has(s.id) ? "checked" : ""}> do radia</label>` : ""}
+        <button class="yes" data-act="yes"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none"/></svg>Słyszę</button>
+        <button class="no" data-act="no"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9l5 6M21 9l-5 6" fill="none"/></svg>Nie słyszę</button>
+        ${modelable(s) ? '<button data-act="terrain"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" fill="none"/></svg>Mapa zasięgu</button>' : ""}
+        ${canPick ? `<label class="pick"><input type="checkbox" data-act="pick" ${isPicked ? "checked" : ""}><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z"/></svg>Do radia</label>` : ""}
       </div></article>`;
   }
 
@@ -264,6 +308,9 @@
       const b = bandOf(qn);
       bandHtml = `<div class="bandinfo"><b>${qn.toString()} MHz</b> – ${b ? esc(b[2]) + ` <small>(${b[0]}–${b[1]} MHz, ${esc(b[3])})</small>` : "brak danych o tym zakresie"}<br><small>Przeznaczenie pasma wg tabeli <a href="https://diver.net.pl/czestotliwosci" target="_blank" rel="noopener">diver.net.pl</a> – to nie znaczy, że ktoś tu na pewno nadaje w Krakowie.</small></div>`;
     }
+    const nIn = items.filter((x) => x.st.cls !== "out").length;
+    $("count").textContent = `(${items.length}, w zasięgu ${nIn})`;
+    updLoc();
     list.innerHTML = bandHtml + (items.length ? items.map(({ s, st }) => card(s, st)).join("") : '<div class="empty">Nic nie pasuje do filtrów</div>');
     renderNow();
     updateExportBar();
@@ -291,8 +338,10 @@
   function focus(id, scroll) {
     const s = byId[id]; if (!s) return;
     focusId = id; focusLayer.clearLayers(); covGen++;
+    document.querySelectorAll(".card.focus").forEach((e) => e.classList.remove("focus"));
+    const ce = document.querySelector(`.card[data-id="${id}"]`); if (ce) ce.classList.add("focus");
     $("legend").innerHTML = `Pokazuję: <b>${esc(s.name)}</b> · raporty tylko dla tej stacji · <a href="#" id="unfocus">pokaż wszystko</a><div id="covinfo"></div>`;
-    $("unfocus").onclick = (ev) => { ev.preventDefault(); focusId = null; covGen++; focusLayer.clearLayers(); $("legend").textContent = DEFAULT_LEGEND; drawReports(); };
+    $("unfocus").onclick = (ev) => { ev.preventDefault(); focusId = null; covGen++; focusLayer.clearLayers(); $("legend").textContent = DEFAULT_LEGEND; drawReports(); document.querySelectorAll(".card.focus").forEach((e) => e.classList.remove("focus")); };
     if (!s.local) {
       const c = CATS[s.cat].color;
       const circ = L.circle(s.pos, { radius: effR(s) * 1000, color: c, weight: 2, dashArray: "6 5", fillColor: c, fillOpacity: 0.06, interactive: false }).addTo(focusLayer);
@@ -301,7 +350,7 @@
       if (modelable(s)) showCoverage(s, circ);
     }
     drawReports();
-    if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
+    if (scroll) { if (innerWidth >= 1000) { if (ce) ce.scrollIntoView({ behavior: "smooth", block: "nearest" }); } else $("mapwrap").scrollIntoView({ behavior: "smooth" }); }
   }
 
   // ---------- mapa zasięgu z terenu i zabudowy ----------
