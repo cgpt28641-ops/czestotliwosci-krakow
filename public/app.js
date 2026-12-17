@@ -481,7 +481,7 @@
     const on = e.currentTarget.classList.toggle("on");
     $("tNotify").hidden = !on;
     if (on) { trailLayer.addTo(map); planeLayer.addTo(map); loadPlanes(); planeTimer = setInterval(loadPlanes, 10000); }
-    else { clearInterval(planeTimer); clearInterval(animTimer); animTimer = null; map.removeLayer(planeLayer); map.removeLayer(trailLayer); planeLayer.clearLayers(); trailLayer.clearLayers(); planes.clear(); $("overhead").hidden = true; }
+    else { clearInterval(planeTimer); clearInterval(animTimer); animTimer = null; map.removeLayer(planeLayer); map.removeLayer(trailLayer); planeLayer.clearLayers(); trailLayer.clearLayers(); planes.clear(); selHex = null; $("overhead").hidden = true; }
   };
   // sylwetki z góry (dziób do góry, obracane wg kursu)
   const AC_JET = '<path d="M12 1.8c.9 0 1.4 1 1.4 2.2v5.1l8 4.7v2.1l-8-2.4v4.6l2.3 1.7v1.6L12 20.4l-3.7 1v-1.6l2.3-1.7v-4.6l-8 2.4v-2.1l8-4.7V4c0-1.2.5-2.2 1.4-2.2z"/>';
@@ -491,6 +491,19 @@
   // Samoloty poruszają się płynnie: między odświeżeniami (co 10 s) pozycja jest przewidywana z prędkości i kursu,
   // a po nowych danych ewentualna różnica wygasza się przez 2 s zamiast skoku.
   const trailLayer = L.layerGroup();
+  // ślad zbierany w tle dla wszystkich maszyn, rysowany tylko dla klikniętej
+  let selHex = null;
+  const selLine = L.polyline([], { weight: 3, opacity: 0.85, interactive: false });
+  const selDots = L.layerGroup();
+  function showTrail(hex) {
+    selHex = hex; selDots.clearLayers();
+    const p = hex && planes.get(hex);
+    if (!p || !p.trail.length) { trailLayer.removeLayer(selLine); trailLayer.removeLayer(selDots); return; }
+    selLine.setStyle({ color: p.col }).setLatLngs(p.trail.concat([p.m.getLatLng()]));
+    // punkty co ~1 min, żeby było widać tempo lotu
+    p.trail.forEach((q, i) => { if (i % 6 === 0) L.circleMarker(q, { radius: 2.5, color: p.col, weight: 1, fillOpacity: 1, interactive: false }).addTo(selDots); });
+    trailLayer.addLayer(selLine); trailLayer.addLayer(selDots);
+  }
   const KIND_TXT = { emerg: "ALARM", lpr: "LPR", pol: "POLICJA", sg: "SG", mil: "WOJSKO" };
   // Lotnictwo Policji: rejestracje państwowe SN-xxXP (baza tar1090-db, XII 2026); SG: xxXG
   const POL_REG = { "48f3a5": "SN-73XP", "48f3a6": "SN-74XP", "48f3a7": "SN-80XP", "48f3a8": "SN-81XP", "48f3a9": "SN-82XP", "48f3ab": "SN-83XP", "48f3ac": "SN-84XP", "48f3ad": "SN-85XP", "48f3ae": "SN-86XP" };
@@ -501,15 +514,50 @@
     lpr: () => "Lotnicze Pogotowie Ratunkowe",
     pol: () => "Lotnictwo Policji",
     sg: () => "Straż Graniczna",
-    mil: () => "Lot wojskowy",
+    mil: (a) => { const m = milInfo(a); return `Lot wojskowy · ${m.branch || "wojsko " + (m.c ? m.c[4] : "")}${m.c && m.branch && !m.branch.startsWith(m.c[3].split(" ")[0]) && !m.branch.includes(m.c[3]) ? " (" + m.c[3] + ")" : ""}`; },
   };
+  // Kraj z adresu ICAO (pule 24-bit przydzielone państwom) – nazwy w dopełniaczu: „Wojsko Polski”
+  const ICAO_CC = [
+    [0x488000, 0x48ffff, "PL", "Polska", "Polski"], [0x3c0000, 0x3fffff, "DE", "Niemcy", "Niemiec"], [0xa00000, 0xafffff, "US", "USA", "USA"],
+    [0x400000, 0x43ffff, "GB", "Wielka Brytania", "Wielkiej Brytanii"], [0x498000, 0x49ffff, "CZ", "Czechy", "Czech"], [0x505c00, 0x505fff, "SK", "Słowacja", "Słowacji"],
+    [0x470000, 0x477fff, "HU", "Węgry", "Węgier"], [0x440000, 0x447fff, "AT", "Austria", "Austrii"], [0x508000, 0x50ffff, "UA", "Ukraina", "Ukrainy"],
+    [0x503c00, 0x503fff, "LT", "Litwa", "Litwy"], [0x502c00, 0x502fff, "LV", "Łotwa", "Łotwy"], [0x511000, 0x5113ff, "EE", "Estonia", "Estonii"],
+    [0x4a0000, 0x4a7fff, "RO", "Rumunia", "Rumunii"], [0x450000, 0x457fff, "BG", "Bułgaria", "Bułgarii"], [0x380000, 0x3bffff, "FR", "Francja", "Francji"],
+    [0x300000, 0x33ffff, "IT", "Włochy", "Włoch"], [0x340000, 0x37ffff, "ES", "Hiszpania", "Hiszpanii"], [0x480000, 0x487fff, "NL", "Holandia", "Holandii"],
+    [0x448000, 0x44ffff, "BE", "Belgia", "Belgii"], [0x458000, 0x45ffff, "DK", "Dania", "Danii"], [0x4a8000, 0x4affff, "SE", "Szwecja", "Szwecji"],
+    [0x478000, 0x47ffff, "NO", "Norwegia", "Norwegii"], [0x460000, 0x467fff, "FI", "Finlandia", "Finlandii"], [0x4b8000, 0x4bffff, "TR", "Turcja", "Turcji"],
+    [0x4b0000, 0x4b7fff, "CH", "Szwajcaria", "Szwajcarii"], [0xc00000, 0xc3ffff, "CA", "Kanada", "Kanady"], [0x4d0000, 0x4d03ff, "NATO", "NATO (rej. Luksemburg)", "NATO"],
+    [0x100000, 0x1fffff, "RU", "Rosja", "Rosji"], [0x510000, 0x5103ff, "BY", "Białoruś", "Białorusi"], [0x468000, 0x46ffff, "GR", "Grecja", "Grecji"],
+    [0x490000, 0x497fff, "PT", "Portugalia", "Portugalii"], [0x501c00, 0x501fff, "HR", "Chorwacja", "Chorwacji"], [0x506c00, 0x506fff, "SI", "Słowenia", "Słowenii"],
+    [0x4ca000, 0x4cafff, "IE", "Irlandia", "Irlandii"], [0x738000, 0x73ffff, "IL", "Izrael", "Izraela"], [0x7c0000, 0x7fffff, "AU", "Australia", "Australii"],
+  ];
+  function country(hex) {
+    const n = parseInt(hex, 16);
+    return ICAO_CC.find((c) => n >= c[0] && n <= c[1]) || null;
+  }
+  // Znaki wywoławcze sił zbrojnych (prefiks ICAO)
+  const MIL_CS = {
+    PLF: "Siły Powietrzne RP", RCH: "Siły Powietrzne USA – transport (REACH)", SAM: "Siły Powietrzne USA – loty specjalne",
+    PAT: "Armia USA – transport", CNV: "Marynarka Wojenna USA", RRR: "Królewskie Siły Powietrzne (RAF)", GAF: "Luftwaffe (Niemcy)",
+    GAM: "Wojska Lądowe Niemiec", CEF: "Siły Powietrzne Czech", HUF: "Siły Powietrzne Węgier", NATO: "NATO – AWACS",
+    CFC: "Siły Zbrojne Kanady", FAF: "Siły Powietrzne Francji", IAM: "Siły Powietrzne Włoch", BAF: "Siły Powietrzne Belgii",
+    NAF: "Siły Powietrzne Holandii", SVF: "Siły Zbrojne Szwecji",
+  };
+  function milInfo(a) {
+    const cs = (a.flight || "").toUpperCase(), pre = Object.keys(MIL_CS).find((p) => cs.startsWith(p));
+    const c = country(a.hex);
+    let branch = pre ? MIL_CS[pre] : "";
+    if (!branch && c && c[2] === "PL") branch = HELI.test(a.type || "") || a.cat === "A7" ? "Wojsko Polskie – śmigłowiec" : "Wojsko Polskie";
+    return { c, branch, byCs: !!pre };
+  }
+
   // LPR: śmigłowce SP-HX* i znaki „LPR…”; wojsko: flaga z bazy ADS-B; alarm: squawk 7700/7600/7500
   function special(a) {
     if (EMERG[a.squawk] || a.emerg) return "emerg";
     if (POL_HEX.has(a.hex) || /^SN-?\d+XP$/i.test(a.reg || "")) return "pol";
     if (/^S[NP]-?\d+XG$/i.test(a.reg || "")) return "sg";
     if (/^SP-?HX/i.test(a.reg || "") || /^SPHX/i.test(a.flight || "") || /^LPR/i.test(a.flight || "")) return "lpr";
-    if (a.mil) return "mil";
+    if (a.mil || milInfo(a).byCs) return "mil";
     return "";
   }
   // najbliższe podejście do Ciebie w ciągu 5 min (lot po prostej)
@@ -579,7 +627,7 @@
       const pos = [la + p.off[0] * k, lo + p.off[1] * k];
       if (b.contains(pos) || b.contains(p.m.getLatLng())) {
         p.m.setLatLng(pos);
-        if (p.trail.length) p.line.setLatLngs(p.trail.concat([pos]));
+        if (p.a && selHex === p.a.hex && p.trail.length) selLine.setLatLngs(p.trail.concat([pos]));
       }
     }
   }
@@ -600,18 +648,21 @@
         const col = kind === "emerg" ? "#ff3b30" : kind === "lpr" ? "#ff5d73" : kind === "pol" ? "#4c8dff" : kind === "sg" ? "#3ecf8e" : kind === "mil" ? "#b79cff" : heli ? "#ff7a59" : a.alt != null && a.alt < 5000 ? "#f5a524" : a.alt != null && a.alt < 20000 ? "#f1e6c8" : "#9aa3b0";
         const path = heli ? AC_HELI : small ? AC_LIGHT : AC_JET;
         const vr = a.vr == null || a.alt === 0 ? "" : a.vr > 300 ? " ↑" : a.vr < -300 ? " ↓" : "";
-        const badge = kind ? `<i class="kb ${kind}">${KIND_TXT[kind]}</i>` : "";
+        const mc = kind === "mil" ? milInfo(a).c : null;
+        const badge = kind ? `<i class="kb ${kind}">${KIND_TXT[kind]}${mc ? " " + mc[2] : ""}</i>` : "";
         const html = (kind === "emerg" ? '<span class="ring"></span>' : "") + `<svg class="ac${heli ? " heli" : ""}${a.alt === 0 ? " gnd" : ""}" viewBox="0 0 24 24" style="--ac:${col}">${path}</svg>`
           + (a.alt === 0 && !kind ? "" : `<div class="plabel${kind ? " " + kind : ""}">${badge}<b>${esc(a.flight || a.reg || a.hex)}</b> ${fl}${vr}</div>`);
         const nearKrk = km([a.lat, a.lon], [50.0617, 19.9373]) < 20;
         const hint = heli ? (nearKrk ? "Śmigłowiec nad Krakowem: zwykle Wieża 123.250 (strefa lotniska), czasem Zbliżanie 121.075" : "Śmigłowiec poza miastem: zwykle Kraków Informacja 119.275 (FIS)")
           : a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
-        const pop = `${kind ? `<span class="tag ${kind === "emerg" ? "out" : ""}">${KIND_LONG[kind](a)}</span><br>` : ""}<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}${a.squawk ? " · squawk " + esc(a.squawk) : ""}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`;
+        const pop = `${kind ? `<span class="tag ${kind === "emerg" ? "out" : ""}">${KIND_LONG[kind](a)}</span><br>` : ""}<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}${a.squawk ? " · squawk " + esc(a.squawk) : ""}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}${country(a.hex) ? "<br>kraj rejestracji: " + country(a.hex)[3] : ""}<br><small>Ślad: od chwili włączenia warstwy (do 30 min), kropki co ~1 min</small><br><i>${hint}</i>`;
         const t = now - (a.age || 0) * 1000 - Math.min(Math.max(now - (d.time || now), 0), 20000);
         let p = planes.get(a.hex);
         if (!p) {
           const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "acwrap", iconSize: [26, 26], iconAnchor: [13, 13], html }) }).bindPopup(pop).addTo(planeLayer);
-          p = { m, html, off: [0, 0], offT: 0, trail: [], line: L.polyline([], { color: col, weight: 2, opacity: 0.55, interactive: false }).addTo(trailLayer) };
+          p = { m, html, off: [0, 0], offT: 0, trail: [], col };
+          const hex = a.hex;
+          m.on("popupopen", () => showTrail(hex)).on("popupclose", () => { if (selHex === hex) showTrail(null); });
           planes.set(a.hex, p);
           Object.assign(p, { lat: a.lat, lon: a.lon, gs: a.alt === 0 ? 0 : a.gs, track: a.track, t });
         } else {
@@ -627,12 +678,13 @@
         p.a = a; p.kind = kind; p.heli = heli;
         const last = p.trail[p.trail.length - 1];
         if (a.alt !== 0 && (!last || last[0] !== a.lat || last[1] !== a.lon)) p.trail.push([a.lat, a.lon]);
-        while (p.trail.length > 40) p.trail.shift(); // ok. 6–7 min przy odświeżaniu co 10 s
-        p.line.setStyle({ color: col }); p.line.setLatLngs(p.trail.concat([p.m.getLatLng()]));
+        while (p.trail.length > 180) p.trail.shift(); // do 30 min przy odświeżaniu co 10 s
+        p.col = col;
+        if (selHex === a.hex) showTrail(a.hex);
         const svg = p.m.getElement() && p.m.getElement().querySelector(".ac");
         if (svg && a.track != null) svg.style.transform = `rotate(${a.track}deg)`;
       }
-      for (const [hex, p] of planes) if (!seen.has(hex)) { planeLayer.removeLayer(p.m); trailLayer.removeLayer(p.line); planes.delete(hex); }
+      for (const [hex, p] of planes) if (!seen.has(hex)) { planeLayer.removeLayer(p.m); if (selHex === hex) showTrail(null); planes.delete(hex); }
       checkAlerts();
       animPlanes();
       if (!animTimer) animTimer = setInterval(animPlanes, 250);
