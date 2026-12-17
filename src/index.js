@@ -59,6 +59,7 @@ async function planes(url, ctx) {
         reg: a.r || (prev && prev.reg) || "", cat: a.category || (prev && prev.cat) || "", desc: a.desc || "",
         lat: la, lon: lo, alt: a.alt_baro === "ground" ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
         gs: a.gs ?? null, track: a.track ?? a.true_heading ?? null, squawk: a.squawk || "", age,
+        mil: !!((a.dbFlags || 0) & 1), emerg: a.emergency && a.emergency !== "none" ? a.emergency : "", vr: a.baro_rate ?? a.geom_rate ?? null,
       });
     }
     const res = new Response(JSON.stringify({ src: ok.map((x) => x.host).join(" + "), time: Date.now(), ac: [...byHex.values()] }), {

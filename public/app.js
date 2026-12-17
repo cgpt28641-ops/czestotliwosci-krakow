@@ -479,8 +479,9 @@
   let planeTimer = null;
   $("tPlanes").onclick = (e) => {
     const on = e.currentTarget.classList.toggle("on");
-    if (on) { planeLayer.addTo(map); loadPlanes(); planeTimer = setInterval(loadPlanes, 10000); }
-    else { clearInterval(planeTimer); clearInterval(animTimer); animTimer = null; map.removeLayer(planeLayer); planeLayer.clearLayers(); planes.clear(); }
+    $("tNotify").hidden = !on;
+    if (on) { trailLayer.addTo(map); planeLayer.addTo(map); loadPlanes(); planeTimer = setInterval(loadPlanes, 10000); }
+    else { clearInterval(planeTimer); clearInterval(animTimer); animTimer = null; map.removeLayer(planeLayer); map.removeLayer(trailLayer); planeLayer.clearLayers(); trailLayer.clearLayers(); planes.clear(); $("overhead").hidden = true; }
   };
   // sylwetki z góry (dziób do góry, obracane wg kursu)
   const AC_JET = '<path d="M12 1.8c.9 0 1.4 1 1.4 2.2v5.1l8 4.7v2.1l-8-2.4v4.6l2.3 1.7v1.6L12 20.4l-3.7 1v-1.6l2.3-1.7v-4.6l-8 2.4v-2.1l8-4.7V4c0-1.2.5-2.2 1.4-2.2z"/>';
@@ -489,6 +490,73 @@
   const LIGHT = /^(C15\d|C17\d|C18\d|C20\d|C21\d|P28\w|PA\d\d|DA\d\d|DA4\w|SR2\d|EV97|EVSS|WT9|WT10|S22T|NG5|SIRA|TB\d+|M20\w|BE\d\d|AAT3|ULAC|GLID|ZLIN|Z\d\d\d|PNR\d|VL3|DV20|AT\d)$/i;
   // Samoloty poruszają się płynnie: między odświeżeniami (co 10 s) pozycja jest przewidywana z prędkości i kursu,
   // a po nowych danych ewentualna różnica wygasza się przez 2 s zamiast skoku.
+  const trailLayer = L.layerGroup();
+  const KIND_TXT = { emerg: "ALARM", lpr: "LPR", mil: "WOJSKO" };
+  const EMERG = { "7700": "awaria / niebezpieczeństwo", "7600": "utrata łączności radiowej", "7500": "bezprawne przejęcie" };
+  const KIND_LONG = {
+    emerg: (a) => `ALARM: ${EMERG[a.squawk] || a.emerg || "sytuacja awaryjna"} (${esc(a.squawk || a.emerg)})`,
+    lpr: () => "Lotnicze Pogotowie Ratunkowe",
+    mil: () => "Lot wojskowy",
+  };
+  // LPR: śmigłowce SP-HX* i znaki „LPR…”; wojsko: flaga z bazy ADS-B; alarm: squawk 7700/7600/7500
+  function special(a) {
+    if (EMERG[a.squawk] || a.emerg) return "emerg";
+    if (/^SP-?HX/i.test(a.reg || "") || /^SPHX/i.test(a.flight || "") || /^LPR/i.test(a.flight || "")) return "lpr";
+    if (a.mil) return "mil";
+    return "";
+  }
+  // najbliższe podejście do Ciebie w ciągu 5 min (lot po prostej)
+  function cpa(a) {
+    if (!a.gs || a.gs < 30 || a.track == null || a.alt === 0) return null;
+    const cl = Math.cos((me[0] * Math.PI) / 180);
+    const x = (a.lon - me[1]) * 111320 * cl, y = (a.lat - me[0]) * 111320;
+    const v = a.gs * 0.514444, tr = (a.track * Math.PI) / 180, vx = v * Math.sin(tr), vy = v * Math.cos(tr);
+    const t = Math.min(Math.max(-(x * vx + y * vy) / (v * v), 0), 300);
+    return { t, d: Math.hypot(x + vx * t, y + vy * t) / 1000 };
+  }
+  const notified = new Map();
+  let notifyOn = LS.get("ck_notify", false);
+  function notify(key, title, body) {
+    const now = Date.now();
+    if (notified.has(key) && now - notified.get(key) < 15 * 60000) return;
+    notified.set(key, now);
+    toast(title);
+    if (!notifyOn || !("Notification" in window) || Notification.permission !== "granted") return;
+    const opt = { body, tag: key, icon: "icons/icon-192.png" };
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(title, opt)).catch(() => {});
+    else try { new Notification(title, opt); } catch {}
+  }
+  function checkAlerts() {
+    const over = [];
+    for (const p of planes.values()) {
+      const a = p.a; if (!a) continue;
+      const name = a.flight || a.reg || a.hex;
+      if (p.kind === "emerg") notify("e" + a.hex, `Alarm: ${name} – squawk ${a.squawk || a.emerg}`, `${EMERG[a.squawk] || "sytuacja awaryjna"} · ${Math.round(km(me, [a.lat, a.lon]))} km od Ciebie`);
+      const c = cpa(a);
+      const low = a.alt != null && a.alt < 15000;
+      if (c && low && c.d < 4) over.push({ p, a, name, c });
+    }
+    over.sort((x, y) => x.c.t - y.c.t);
+    const el = $("overhead");
+    el.hidden = !over.length;
+    el.innerHTML = over.length ? `<div class="oh">Nad Tobą</div>` + over.slice(0, 4).map(({ p, a, name, c }) => {
+      const when = c.t < 30 ? "teraz" : `za ~${Math.max(1, Math.round(c.t / 60))} min`;
+      const alt = Math.round(a.alt * 0.3048);
+      return `<div class="ohi" data-hex="${a.hex}"><b>${esc(name)}</b>${p.heli ? " · śmigłowiec" : ""}${p.kind ? ` · ${KIND_TXT[p.kind]}` : ""}<span>${when} · ${c.d.toFixed(1)} km od Ciebie · ${alt} m</span></div>`;
+    }).join("") : "";
+    el.querySelectorAll(".ohi").forEach((d) => (d.onclick = () => { const p = planes.get(d.dataset.hex); if (p) { map.panTo(p.m.getLatLng()); p.m.openPopup(); } }));
+    for (const { a, name, c, p } of over) if (c.t < 150 && (p.heli || p.kind || a.alt < 5000))
+      notify("o" + a.hex, `${name} nad Tobą ${c.t < 30 ? "teraz" : "za ~" + Math.max(1, Math.round(c.t / 60)) + " min"}`, `${p.heli ? "Śmigłowiec" : "Samolot"} na ${Math.round(a.alt * 0.3048)} m, minie ok. ${c.d.toFixed(1)} km od Ciebie`);
+  }
+  const setNotifyBtn = () => $("tNotify").classList.toggle("on", notifyOn && "Notification" in window && Notification.permission === "granted");
+  $("tNotify").onclick = async () => {
+    if (!("Notification" in window)) { toast("Ta przeglądarka nie obsługuje powiadomień"); return; }
+    if (notifyOn && Notification.permission === "granted") { notifyOn = false; LS.set("ck_notify", false); setNotifyBtn(); toast("Powiadomienia wyłączone"); return; }
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    notifyOn = perm === "granted"; LS.set("ck_notify", notifyOn); setNotifyBtn();
+    toast(notifyOn ? "Powiadomię o przelotach nad Tobą i alarmach (gdy strona jest otwarta)" : "Brak zgody na powiadomienia");
+  };
+  setNotifyBtn();
   const planes = new Map(); // hex -> { m, lat, lon, gs, track, t, off:[dlat,dlon], offT, html }
   function predict(p, now) {
     const dt = Math.min(Math.max((now - p.t) / 1000, 0), 40);
@@ -502,7 +570,10 @@
     for (const p of planes.values()) {
       const [la, lo] = predict(p, now), k = Math.max(0, 1 - (now - p.offT) / 2000);
       const pos = [la + p.off[0] * k, lo + p.off[1] * k];
-      if (b.contains(pos) || b.contains(p.m.getLatLng())) p.m.setLatLng(pos);
+      if (b.contains(pos) || b.contains(p.m.getLatLng())) {
+        p.m.setLatLng(pos);
+        if (p.trail.length) p.line.setLatLngs(p.trail.concat([pos]));
+      }
     }
   }
   let animTimer = null;
@@ -516,20 +587,23 @@
         const altM = a.alt == null ? null : Math.round(a.alt * 0.3048);
         const fl = a.alt == null ? "?" : a.alt === 0 ? "ziemia" : a.alt >= 6000 ? "FL" + Math.round(a.alt / 100) : altM + " m";
         const heli = HELI.test(a.type || "") || a.cat === "A7";
+        const kind = special(a);
         const small = !heli && (a.cat === "A1" || a.cat === "B1" || a.cat === "B4" || LIGHT.test(a.type || ""));
-        const col = heli ? "#ff7a59" : a.alt != null && a.alt < 5000 ? "#f5a524" : a.alt != null && a.alt < 20000 ? "#f1e6c8" : "#9aa3b0";
+        const col = kind === "emerg" ? "#ff3b30" : kind === "lpr" ? "#ff5d73" : kind === "mil" ? "#b79cff" : heli ? "#ff7a59" : a.alt != null && a.alt < 5000 ? "#f5a524" : a.alt != null && a.alt < 20000 ? "#f1e6c8" : "#9aa3b0";
         const path = heli ? AC_HELI : small ? AC_LIGHT : AC_JET;
-        const html = `<svg class="ac${heli ? " heli" : ""}${a.alt === 0 ? " gnd" : ""}" viewBox="0 0 24 24" style="--ac:${col}">${path}</svg>`
-          + (a.alt === 0 ? "" : `<div class="plabel"><b>${esc(a.flight || a.reg || a.hex)}</b> ${fl}</div>`);
+        const vr = a.vr == null || a.alt === 0 ? "" : a.vr > 300 ? " ↑" : a.vr < -300 ? " ↓" : "";
+        const badge = kind ? `<i class="kb ${kind}">${KIND_TXT[kind]}</i>` : "";
+        const html = (kind === "emerg" ? '<span class="ring"></span>' : "") + `<svg class="ac${heli ? " heli" : ""}${a.alt === 0 ? " gnd" : ""}" viewBox="0 0 24 24" style="--ac:${col}">${path}</svg>`
+          + (a.alt === 0 && !kind ? "" : `<div class="plabel${kind ? " " + kind : ""}">${badge}<b>${esc(a.flight || a.reg || a.hex)}</b> ${fl}${vr}</div>`);
         const nearKrk = km([a.lat, a.lon], [50.0617, 19.9373]) < 20;
         const hint = heli ? (nearKrk ? "Śmigłowiec nad Krakowem: zwykle Wieża 123.250 (strefa lotniska), czasem Zbliżanie 121.075" : "Śmigłowiec poza miastem: zwykle Kraków Informacja 119.275 (FIS)")
           : a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
-        const pop = `<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`;
+        const pop = `${kind ? `<span class="tag ${kind === "mil" ? "" : "out"}">${KIND_LONG[kind](a)}</span><br>` : ""}<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}${a.squawk ? " · squawk " + esc(a.squawk) : ""}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`;
         const t = now - (a.age || 0) * 1000 - Math.min(Math.max(now - (d.time || now), 0), 20000);
         let p = planes.get(a.hex);
         if (!p) {
           const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "acwrap", iconSize: [26, 26], iconAnchor: [13, 13], html }) }).bindPopup(pop).addTo(planeLayer);
-          p = { m, html, off: [0, 0], offT: 0 };
+          p = { m, html, off: [0, 0], offT: 0, trail: [], line: L.polyline([], { color: col, weight: 2, opacity: 0.55, interactive: false }).addTo(trailLayer) };
           planes.set(a.hex, p);
           Object.assign(p, { lat: a.lat, lon: a.lon, gs: a.alt === 0 ? 0 : a.gs, track: a.track, t });
         } else {
@@ -542,10 +616,16 @@
           if (p.html !== html) { p.m.setIcon(L.divIcon({ className: "acwrap", iconSize: [26, 26], iconAnchor: [13, 13], html })); p.html = html; }
           p.m.setPopupContent(pop);
         }
+        p.a = a; p.kind = kind; p.heli = heli;
+        const last = p.trail[p.trail.length - 1];
+        if (a.alt !== 0 && (!last || last[0] !== a.lat || last[1] !== a.lon)) p.trail.push([a.lat, a.lon]);
+        while (p.trail.length > 40) p.trail.shift(); // ok. 6–7 min przy odświeżaniu co 10 s
+        p.line.setStyle({ color: col }); p.line.setLatLngs(p.trail.concat([p.m.getLatLng()]));
         const svg = p.m.getElement() && p.m.getElement().querySelector(".ac");
         if (svg && !heli) svg.style.transform = `rotate(${a.track || 0}deg)`;
       }
-      for (const [hex, p] of planes) if (!seen.has(hex)) { planeLayer.removeLayer(p.m); planes.delete(hex); }
+      for (const [hex, p] of planes) if (!seen.has(hex)) { planeLayer.removeLayer(p.m); trailLayer.removeLayer(p.line); planes.delete(hex); }
+      checkAlerts();
       animPlanes();
       if (!animTimer) animTimer = setInterval(animPlanes, 250);
       $("legend").textContent = `${planes.size} maszyn w promieniu ~130 km (pomarańczowe – nisko, jasne – średnio, szare – wysoko, czerwone – śmigłowce) · źródła: ${d.src || "brak"}. Maszyn bez nadajnika ADS-B (np. część śmigłowców LPR i wojska) nie widać.`;

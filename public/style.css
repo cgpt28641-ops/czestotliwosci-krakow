@@ -137,6 +137,20 @@ h1 span{color:var(--txt)}
 .plabel{position:absolute;left:24px;top:3px;font:10.5px/1 var(--mono);color:#d9dde3;white-space:nowrap;padding:3px 5px;border-radius:4px;
   background:rgba(10,11,14,.82);border:1px solid rgba(255,255,255,.08);pointer-events:none}
 .plabel b{color:#fff;font-weight:600}
+.plabel.emerg{border-color:#ff3b30;background:rgba(60,8,6,.9)}
+.plabel.lpr{border-color:rgba(255,93,115,.6)}
+.plabel.mil{border-color:rgba(183,156,255,.55)}
+.kb{font:700 9px/1 system-ui,sans-serif;letter-spacing:.04em;font-style:normal;padding:2px 4px;border-radius:3px;margin-right:5px;vertical-align:1px;color:#0b0c0f}
+.kb.emerg{background:#ff3b30;color:#fff}.kb.lpr{background:#ff5d73}.kb.mil{background:#b79cff}
+.ring{position:absolute;left:-7px;top:-7px;width:40px;height:40px;border-radius:50%;border:2px solid #ff3b30;animation:ring 1.4s ease-out infinite;pointer-events:none}
+@keyframes ring{from{transform:scale(.5);opacity:1}to{transform:scale(1.5);opacity:0}}
+.overhead{position:absolute;right:10px;top:62px;z-index:600;width:min(280px,calc(100% - 20px));background:rgba(14,15,19,.95);border:1px solid var(--accl);border-radius:9px;padding:8px 10px;font-size:12.5px}
+.overhead .oh{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);margin-bottom:4px}
+.ohi{padding:5px 0;border-top:1px solid var(--line);cursor:pointer;line-height:1.35}
+.ohi:first-of-type{border-top:0}
+.ohi span{display:block;color:var(--mut2);font-size:12px}
+.ohi:hover b{color:var(--acc2)}
+@media (max-width:760px){.overhead{top:58px}}
 
 /* ---------- lista stacji ---------- */
 .listh{margin:16px 2px 10px;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
