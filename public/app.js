@@ -151,7 +151,7 @@
   const whereBase = () => meIsGps ? `Liczę od Twojej lokalizacji (${km(RYNEK, me).toFixed(1)} km od Rynku)` : "Liczę od Rynku Głównego";
   async function runPredict() {
     const gen = ++predGen, w = $("where");
-    losCache.clear(); render();
+    if (losCache.size) { losCache.clear(); render(); } // przy starcie lista jest już narysowana
     const cand = STATIONS.filter((s) => modelable(s) && km(me, s.pos) < 90);
     w.textContent = whereBase() + " · liczę sygnał z terenu i zabudowy…";
     try {
