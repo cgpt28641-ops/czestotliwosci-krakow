@@ -10,14 +10,14 @@ export default {
       const stub = env.REPORTS.get(env.REPORTS.idFromName("global"));
       return stub.fetch(request);
     }
-    if (url.pathname === "/api/planes") return planes(url, ctx);
+    if (url.pathname === "/api/planes") return planes(url, env, ctx);
     if (url.pathname.startsWith("/api/")) return json({ error: "not found" }, 404);
     return env.ASSETS.fetch(request);
   },
 };
 
 // ---------- Samoloty (ADS-B) ----------
-async function planes(url, ctx) {
+async function planes(url, env, ctx) {
   const lat = clamp(parseFloat(url.searchParams.get("lat")) || 50.06, 48, 52);
   const lon = clamp(parseFloat(url.searchParams.get("lon")) || 19.94, 17, 23);
   const nm = Math.round(clamp(parseFloat(url.searchParams.get("nm")) || 60, 5, 120));
@@ -32,14 +32,14 @@ async function planes(url, ctx) {
     `https://api.adsb.lol/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${nm}`,
     `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${nm}`,
   ];
-  const results = await Promise.all(sources.map(async (src) => {
+  const results = await Promise.all([openSky(env, ctx), ...sources.map(async (src) => {
     try {
       const r = await fetch(src, { headers: { "user-agent": "czestotliwosci-krakow (hobby radio map)" }, cf: { cacheTtl: 5 } });
       if (!r.ok) return null;
       const d = await r.json();
       return { host: new URL(src).host, ac: d.ac || d.aircraft || [] };
     } catch (e) { return null; }
-  }));
+  })]);
   const ok = results.filter(Boolean);
   if (ok.length) {
     const byHex = new Map();
@@ -48,7 +48,8 @@ async function planes(url, ctx) {
       const lp = a.lastPosition && a.lastPosition.seen_pos < 60 ? a.lastPosition : null;
       const la = typeof a.lat === "number" ? a.lat : lp && lp.lat, lo = typeof a.lon === "number" ? a.lon : lp && lp.lon;
       if (typeof la !== "number" || typeof lo !== "number") continue;
-      const age = a.seen_pos ?? (lp ? lp.seen_pos : 99);
+      if (a._t && (a.seen_pos ?? 0) + (Date.now() / 1000 - a._t) > 45) continue; // za stare dane z OpenSky
+      const age = (a.seen_pos ?? (lp ? lp.seen_pos : 99)) + (a._t ? Math.max(0, Date.now() / 1000 - a._t) : 0);
       const prev = byHex.get(a.hex);
       if (prev && prev.age <= age) { // uzupełnij brakujące pola z drugiego źródła
         prev.type ||= a.t || ""; prev.reg ||= a.r || ""; prev.cat ||= a.category || ""; prev.flight ||= (a.flight || "").trim();
@@ -69,6 +70,60 @@ async function planes(url, ctx) {
     return res;
   }
   return json({ error: "Brak danych ADS-B (źródła niedostępne)", ac: [] }, 502);
+}
+
+// ---------- OpenSky Network (trzecie źródło, wymaga darmowego konta) ----------
+// Sekrety w Cloudflare: OPENSKY_CLIENT_ID, OPENSKY_CLIENT_SECRET (Settings → Variables and Secrets).
+// Konto ma 4000 kredytów/dzień, jedno zapytanie o obszar < 25 st.² kosztuje 1 kredyt,
+// więc pytamy o stały prostokąt wokół Krakowa najwyżej co 25 s (~3500 zapytań/dzień).
+const OS_BOX = { lamin: 48.9, lamax: 51.25, lomin: 18.1, lomax: 21.8 }; // ok. 130 km wokół Krakowa
+const OS_TTL = 25;
+const OS_CAT = { 2: "A1", 3: "A2", 4: "A3", 5: "A4", 6: "A5", 7: "A6", 8: "A7", 9: "B1", 10: "B2", 11: "B3", 12: "B4", 14: "B6" };
+async function openSky(env, ctx) {
+  if (!env.OPENSKY_CLIENT_ID || !env.OPENSKY_CLIENT_SECRET) return null;
+  const cache = caches.default;
+  const dataKey = "https://opensky.cache/states", backKey = "https://opensky.cache/backoff", tokKey = "https://opensky.cache/token";
+  try {
+    const hit = await cache.match(dataKey);
+    if (hit) return await hit.json();
+    if (await cache.match(backKey)) return null;
+    const backoff = (sec) => ctx.waitUntil(cache.put(backKey, new Response("1", { headers: { "cache-control": `max-age=${Math.min(Math.max(sec, 60), 21600)}` } })));
+
+    let token = null;
+    const t = await cache.match(tokKey);
+    if (t) token = await t.text();
+    if (!token) {
+      const r = await fetch("https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token", {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "client_credentials", client_id: env.OPENSKY_CLIENT_ID, client_secret: env.OPENSKY_CLIENT_SECRET }),
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!r.ok) { backoff(600); return null; } // złe dane logowania – nie męcz serwera
+      const j = await r.json();
+      token = j.access_token;
+      const ttl = Math.max((j.expires_in || 1800) - 120, 60);
+      ctx.waitUntil(cache.put(tokKey, new Response(token, { headers: { "cache-control": `max-age=${ttl}` } })));
+    }
+    const q = new URLSearchParams({ ...OS_BOX, extended: "1" });
+    const r = await fetch(`https://opensky-network.org/api/states/all?${q}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(7000) });
+    if (r.status === 401) { ctx.waitUntil(cache.delete(tokKey)); return null; }
+    if (r.status === 429) { backoff(parseInt(r.headers.get("x-rate-limit-retry-after-seconds")) || 3600); return null; }
+    if (!r.ok) { backoff(120); return null; }
+    const left = parseInt(r.headers.get("x-rate-limit-remaining"));
+    if (!isNaN(left) && left < 100) backoff(3600); // zostaw zapas kredytów na koniec doby
+    const d = await r.json(), now = d.time || Date.now() / 1000;
+    const ac = (d.states || []).filter((x) => typeof x[5] === "number" && typeof x[6] === "number" && x[3] && now - x[3] < 60).map((x) => ({
+      hex: String(x[0]).toLowerCase(), flight: (x[1] || "").trim(), lat: x[6], lon: x[5],
+      alt_baro: x[8] ? "ground" : x[7] != null ? Math.round(x[7] / 0.3048) : x[13] != null ? Math.round(x[13] / 0.3048) : undefined,
+      gs: x[9] != null ? x[9] / 0.514444 : undefined, track: x[10] ?? undefined, baro_rate: x[11] != null ? Math.round(x[11] * 196.85) : undefined,
+      squawk: x[14] || "", category: OS_CAT[x[17]] || "",
+      // dane z OpenSky są pobierane rzadziej – wiek liczony od chwili ich pobrania
+      seen_pos: Math.max(0, now - x[3]), _t: now,
+    }));
+    const out = { host: "opensky-network.org", ac };
+    ctx.waitUntil(cache.put(dataKey, new Response(JSON.stringify(out), { headers: { "content-type": "application/json", "cache-control": `max-age=${OS_TTL}` } })));
+    return out;
+  } catch (e) { return null; }
 }
 
 function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }

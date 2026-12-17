@@ -32,6 +32,25 @@ npx wrangler deploy
 
 Podgląd lokalny: `npx wrangler dev` → <http://localhost:8787>.
 
+## Samoloty (ADS-B)
+
+Worker łączy trzy źródła i dla każdej maszyny bierze najświeższą pozycję:
+
+- **adsb.lol** i **adsb.fi** – bez konta,
+- **OpenSky Network** – opcjonalnie, z darmowym kontem.
+
+### Podłączenie OpenSky
+
+1. Załóż konto na <https://opensky-network.org> i w ustawieniach konta (*Account → API Client*) utwórz klienta API. Dostaniesz `client_id` i `client_secret`.
+2. W panelu Cloudflare: *Workers & Pages → czestotliwosci-krakow → Settings → Variables and Secrets → Add*. Dodaj dwa wpisy typu **Secret**:
+   - `OPENSKY_CLIENT_ID`
+   - `OPENSKY_CLIENT_SECRET`
+3. Zapisz (*Deploy*). Nie trzeba nic zmieniać w kodzie. Po chwili w legendzie mapy pojawi się źródło `opensky-network.org`.
+
+Konto ma 4000 kredytów na dobę. Worker pyta o stały prostokąt wokół Krakowa (1 kredyt) najwyżej co 25 s, czyli około 3500 razy na dobę. Gdy kredytów zostaje mniej niż 100 albo OpenSky zwróci błąd 429, robi przerwę. Bez sekretów strona działa normalnie na dwóch pierwszych źródłach.
+
+Lokalnie (`wrangler dev`) sekrety podaje się w pliku `.dev.vars`, który nie trafia do repozytorium.
+
 ## Model zasięgu
 
 Liczony w przeglądarce (`public/prop-worker.js`, osobny wątek):
