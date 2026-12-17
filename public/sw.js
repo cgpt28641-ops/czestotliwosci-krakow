@@ -1,6 +1,6 @@
 // Service worker: działanie offline.
-const V = "ck-v10";
-const SHELL = ["./", "index.html", "style.css", "app.js", "data.js", "terrain.js", "export.js", "manifest.webmanifest",
+const V = "ck-v11";
+const SHELL = ["./", "index.html", "style.css", "app.js", "data.js", "terrain.js", "prop-worker.js", "clutter.png", "export.js", "manifest.webmanifest",
   "vendor/leaflet.js", "vendor/leaflet.css", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

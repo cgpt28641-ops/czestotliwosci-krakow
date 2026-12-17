@@ -74,8 +74,10 @@
 <section class="info">
   <h2>Jak czytać zasięg</h2>
   <ul>
-    <li><b>Kółko na mapie</b> to szacunek dla ręcznego radia z poziomu ulicy. Wybór „Gdzie stoisz” i „Antena” powiększa go odpowiednio.</li>
-    <li><b>Teren</b> – po ustawieniu lokalizacji strona sprawdza z mapy wysokości, czy między Tobą a nadajnikiem nie ma wzgórza (tag „widać” / „na styk” / „zasłonięte”). Przy stacji możesz też policzyć zasięg z terenem.</li>
+    <li><b>Kolorowa mapa</b> po dotknięciu stacji to zasięg policzony z modelu: ukształtowanie terenu (mapa wysokości), zabudowa i lasy (ESA WorldCover), krzywizna Ziemi i uginanie się fal za przeszkodami (ITU-R P.526), tłumienie budynków wokół Ciebie (ITU-R P.2108) i szum miejski (ITU-R P.372). Zielone = mocny sygnał, żółte = słaby, pomarańczowe = na granicy słyszalności.</li>
+    <li><b>Dotknij mapy</b> przy wybranej stacji, żeby sprawdzić sygnał w dowolnym miejscu. „Gdzie stoisz” i „Antena” zmieniają wynik – np. balkon albo wysoki blok wyciąga Cię ponad zabudowę.</li>
+    <li><b>Przy każdej stacji</b> widać szacowany poziom sygnału u Ciebie (np. „≈ −98 dBm”) i ewentualną przeszkodę na trasie. To model, nie pomiar: moc nadajników jest przyjęta typowa dla rodzaju stacji, a pojedynczy budynek może dać ±10 dB. Najlepiej sprawdzać raportami odbioru.</li>
+    <li><b>Kółka (◎ Zasięgi)</b> to tylko zgrubny szacunek, używany też bez internetu, zanim pobiorą się dane terenu.</li>
     <li><b>Lotnicze:</b> kółko dotyczy nadajnika naziemnego. Pilotów słychać z 100+ km, bo nadają z wysokości – włącz warstwę ✈️, żeby widzieć, kto jest nad Tobą.</li>
     <li><b>Przemiennik</b> to stacja na wysokim maszcie, która odbiera radiotelefony na jednej częstotliwości („wejście”) i od razu nadaje to samo mocniej na drugiej („wyjście”). Do słuchania ustawiasz <b>tylko wyjście</b> – to ta duża liczba na karcie.</li>
     <li>Pewność danych: <span class="tag pewna">pewna</span> oficjalny wykaz UKE / aktualna baza · <span class="tag prawdopodobna">prawdopodobna</span> nieoficjalne lub niepełne · <span class="tag stara">stara</span> sprzed lat, do sprawdzenia nasłuchem.</li>
@@ -104,7 +106,7 @@
   <ul id="sources"></ul>
 </section>
 
-<footer>Dane orientacyjne · zasięgi szacunkowe · mapa © OpenStreetMap · teren: Mapzen Terrain Tiles (AWS) · samoloty: adsb.lol / adsb.fi</footer>
+<footer>Dane orientacyjne · zasięgi szacunkowe · mapa © OpenStreetMap · teren: Mapzen Terrain Tiles (AWS) · zabudowa: ESA WorldCover 2021 (CC BY 4.0) · samoloty: adsb.lol / adsb.fi</footer>
 </div>
 </main>
 

@@ -213,3 +213,15 @@ dialog select:focus,dialog input:focus{border-color:var(--acc);box-shadow:0 0 0 
   .listcol{min-width:0}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- mapa zasięgu ---------- */
+.covimg{image-rendering:auto}
+#legend #unfocus{color:var(--acc)}
+#covinfo{margin-top:6px;color:var(--mut2)}
+#covinfo:empty{display:none}
+.covbar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin:2px 0 6px}
+.covbar span{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .2s}
+.covkey{display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:4px;font-weight:600;color:var(--txt)}
+.covkey span{display:flex;align-items:center;gap:5px}
+.covkey i{width:12px;height:12px;border-radius:3px;display:inline-block;opacity:.9}
+.leaflet-popup-content .tag{display:inline-block;margin:3px 0}
