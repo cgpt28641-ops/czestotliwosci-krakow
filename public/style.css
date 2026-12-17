@@ -140,8 +140,10 @@ h1 span{color:var(--txt)}
 .plabel.emerg{border-color:#ff3b30;background:rgba(60,8,6,.9)}
 .plabel.lpr{border-color:rgba(255,93,115,.6)}
 .plabel.mil{border-color:rgba(183,156,255,.55)}
+.plabel.pol{border-color:rgba(76,141,255,.6)}
+.plabel.sg{border-color:rgba(62,207,142,.55)}
 .kb{font:700 9px/1 system-ui,sans-serif;letter-spacing:.04em;font-style:normal;padding:2px 4px;border-radius:3px;margin-right:5px;vertical-align:1px;color:#0b0c0f}
-.kb.emerg{background:#ff3b30;color:#fff}.kb.lpr{background:#ff5d73}.kb.mil{background:#b79cff}
+.kb.emerg{background:#ff3b30;color:#fff}.kb.lpr{background:#ff5d73}.kb.mil{background:#b79cff}.kb.pol{background:#4c8dff;color:#fff}.kb.sg{background:#3ecf8e}
 .ring{position:absolute;left:-7px;top:-7px;width:40px;height:40px;border-radius:50%;border:2px solid #ff3b30;animation:ring 1.4s ease-out infinite;pointer-events:none}
 @keyframes ring{from{transform:scale(.5);opacity:1}to{transform:scale(1.5);opacity:0}}
 .overhead{position:absolute;right:10px;top:62px;z-index:600;width:min(280px,calc(100% - 20px));background:rgba(14,15,19,.95);border:1px solid var(--accl);border-radius:9px;padding:8px 10px;font-size:12.5px}

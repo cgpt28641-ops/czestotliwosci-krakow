@@ -491,16 +491,23 @@
   // Samoloty poruszają się płynnie: między odświeżeniami (co 10 s) pozycja jest przewidywana z prędkości i kursu,
   // a po nowych danych ewentualna różnica wygasza się przez 2 s zamiast skoku.
   const trailLayer = L.layerGroup();
-  const KIND_TXT = { emerg: "ALARM", lpr: "LPR", mil: "WOJSKO" };
+  const KIND_TXT = { emerg: "ALARM", lpr: "LPR", pol: "POLICJA", sg: "SG", mil: "WOJSKO" };
+  // Lotnictwo Policji: rejestracje państwowe SN-xxXP (baza tar1090-db, XII 2026); SG: xxXG
+  const POL_REG = { "48f3a5": "SN-73XP", "48f3a6": "SN-74XP", "48f3a7": "SN-80XP", "48f3a8": "SN-81XP", "48f3a9": "SN-82XP", "48f3ab": "SN-83XP", "48f3ac": "SN-84XP", "48f3ad": "SN-85XP", "48f3ae": "SN-86XP" };
+  const POL_HEX = new Set(Object.keys(POL_REG));
   const EMERG = { "7700": "awaria / niebezpieczeństwo", "7600": "utrata łączności radiowej", "7500": "bezprawne przejęcie" };
   const KIND_LONG = {
     emerg: (a) => `ALARM: ${EMERG[a.squawk] || a.emerg || "sytuacja awaryjna"} (${esc(a.squawk || a.emerg)})`,
     lpr: () => "Lotnicze Pogotowie Ratunkowe",
+    pol: () => "Lotnictwo Policji",
+    sg: () => "Straż Graniczna",
     mil: () => "Lot wojskowy",
   };
   // LPR: śmigłowce SP-HX* i znaki „LPR…”; wojsko: flaga z bazy ADS-B; alarm: squawk 7700/7600/7500
   function special(a) {
     if (EMERG[a.squawk] || a.emerg) return "emerg";
+    if (POL_HEX.has(a.hex) || /^SN-?\d+XP$/i.test(a.reg || "")) return "pol";
+    if (/^S[NP]-?\d+XG$/i.test(a.reg || "")) return "sg";
     if (/^SP-?HX/i.test(a.reg || "") || /^SPHX/i.test(a.flight || "") || /^LPR/i.test(a.flight || "")) return "lpr";
     if (a.mil) return "mil";
     return "";
@@ -584,12 +591,13 @@
       const d = await r.json(), now = Date.now(), seen = new Set();
       for (const a of d.ac || []) {
         seen.add(a.hex);
+        if (!a.reg && POL_REG[a.hex]) a.reg = POL_REG[a.hex];
         const altM = a.alt == null ? null : Math.round(a.alt * 0.3048);
         const fl = a.alt == null ? "?" : a.alt === 0 ? "ziemia" : a.alt >= 6000 ? "FL" + Math.round(a.alt / 100) : altM + " m";
         const heli = HELI.test(a.type || "") || a.cat === "A7";
         const kind = special(a);
         const small = !heli && (a.cat === "A1" || a.cat === "B1" || a.cat === "B4" || LIGHT.test(a.type || ""));
-        const col = kind === "emerg" ? "#ff3b30" : kind === "lpr" ? "#ff5d73" : kind === "mil" ? "#b79cff" : heli ? "#ff7a59" : a.alt != null && a.alt < 5000 ? "#f5a524" : a.alt != null && a.alt < 20000 ? "#f1e6c8" : "#9aa3b0";
+        const col = kind === "emerg" ? "#ff3b30" : kind === "lpr" ? "#ff5d73" : kind === "pol" ? "#4c8dff" : kind === "sg" ? "#3ecf8e" : kind === "mil" ? "#b79cff" : heli ? "#ff7a59" : a.alt != null && a.alt < 5000 ? "#f5a524" : a.alt != null && a.alt < 20000 ? "#f1e6c8" : "#9aa3b0";
         const path = heli ? AC_HELI : small ? AC_LIGHT : AC_JET;
         const vr = a.vr == null || a.alt === 0 ? "" : a.vr > 300 ? " ↑" : a.vr < -300 ? " ↓" : "";
         const badge = kind ? `<i class="kb ${kind}">${KIND_TXT[kind]}</i>` : "";
@@ -598,7 +606,7 @@
         const nearKrk = km([a.lat, a.lon], [50.0617, 19.9373]) < 20;
         const hint = heli ? (nearKrk ? "Śmigłowiec nad Krakowem: zwykle Wieża 123.250 (strefa lotniska), czasem Zbliżanie 121.075" : "Śmigłowiec poza miastem: zwykle Kraków Informacja 119.275 (FIS)")
           : a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
-        const pop = `${kind ? `<span class="tag ${kind === "mil" ? "" : "out"}">${KIND_LONG[kind](a)}</span><br>` : ""}<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}${a.squawk ? " · squawk " + esc(a.squawk) : ""}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`;
+        const pop = `${kind ? `<span class="tag ${kind === "emerg" ? "out" : ""}">${KIND_LONG[kind](a)}</span><br>` : ""}<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}${a.squawk ? " · squawk " + esc(a.squawk) : ""}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`;
         const t = now - (a.age || 0) * 1000 - Math.min(Math.max(now - (d.time || now), 0), 20000);
         let p = planes.get(a.hex);
         if (!p) {
@@ -622,13 +630,13 @@
         while (p.trail.length > 40) p.trail.shift(); // ok. 6–7 min przy odświeżaniu co 10 s
         p.line.setStyle({ color: col }); p.line.setLatLngs(p.trail.concat([p.m.getLatLng()]));
         const svg = p.m.getElement() && p.m.getElement().querySelector(".ac");
-        if (svg && !heli) svg.style.transform = `rotate(${a.track || 0}deg)`;
+        if (svg && a.track != null) svg.style.transform = `rotate(${a.track}deg)`;
       }
       for (const [hex, p] of planes) if (!seen.has(hex)) { planeLayer.removeLayer(p.m); trailLayer.removeLayer(p.line); planes.delete(hex); }
       checkAlerts();
       animPlanes();
       if (!animTimer) animTimer = setInterval(animPlanes, 250);
-      $("legend").textContent = `${planes.size} maszyn w promieniu ~130 km (pomarańczowe – nisko, jasne – średnio, szare – wysoko, czerwone – śmigłowce) · źródła: ${d.src || "brak"}. Maszyn bez nadajnika ADS-B (np. część śmigłowców LPR i wojska) nie widać.`;
+      $("legend").textContent = `${planes.size} maszyn w promieniu ~130 km (pomarańczowe – nisko, jasne – średnio, szare – wysoko, czerwone – śmigłowce; etykiety: LPR, POLICJA, SG, WOJSKO, ALARM) · źródła: ${d.src || "brak"}. Maszyn bez nadajnika ADS-B (np. część śmigłowców LPR i wojska) nie widać.`;
     } catch { $("legend").textContent = "Brak danych o samolotach (offline?)"; }
   }
 
