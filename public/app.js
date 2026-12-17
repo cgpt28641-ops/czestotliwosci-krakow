@@ -54,6 +54,7 @@
   const covKm = (s) => Math.min(70, Math.max(25, s.r * 1.6));
   function sigClass(m) { return m >= 20 ? ["in", "mocny sygnał"] : m >= 10 ? ["in", "dobry sygnał"] : m >= 4 ? ["edge", "słaby sygnał"] : m >= 0 ? ["edge", "na granicy słyszalności"] : ["out", "za słaby sygnał"]; }
   function status(s) {
+    if (s.radio === "none") return { d: null, cls: "out", txt: "nie do odsłuchu" };
     if (s.local) return { d: null, cls: "in", txt: s.cat === "sat" ? "podczas przelotu" : "lokalnie, do ~" + s.r + " km" };
     const d = km(me, s.pos), pr = losCache.get(s.id);
     if (pr && !pr.err) { const [cls, txt] = sigClass(pr.margin); return { d, cls, txt }; }
@@ -200,7 +201,7 @@
 
   function card(s, st) {
     const c = CATS[s.cat];
-    const radioTxt = s.radio === "dm32" ? "tylko DM-32" : s.mod === "AM" ? "K6 + DM-32 (AM)" : "K6 + DM-32";
+    const radioTxt = s.radio === "none" ? "szyfrowane – nie do odsłuchu" : s.radio === "dm32" ? "tylko DM-32" : s.mod === "AM" ? "K6 + DM-32 (AM)" : "K6 + DM-32";
     const srcs = s.src.map((k) => `<a href="${esc(SOURCES[k].url)}" target="_blank" rel="noopener">${esc(SOURCES[k].name)}</a>`).join(" · ");
     const rs = repStats(s.id);
     const canPick = (s.chans || []).length > 0;
