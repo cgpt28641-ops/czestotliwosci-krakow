@@ -62,6 +62,9 @@ Liczony w przeglądarce (`public/prop-worker.js`, osobny wątek):
 - tłumienie zabudowy wokół odbiornika: ITU-R P.2108 §3.1, szum miejski: ITU-R P.372,
 - moc nadajnika: typowa dla rodzaju stacji (`EIRP` w `public/app.js`) albo pole `erp` [dBm] w `data.js`.
 
+Nakładkę zasięgu wybranej stacji wyłącza przycisk „Wyłącz zasięg” na pasku mapy, klawisz Esc
+albo ponowne kliknięcie tej stacji na liście.
+
 `clutter.png` odtworzysz z kafelka `ESA_WorldCover_10m_2021_v200_N48E018_Map.tif`
 (bucket `esa-worldcover` na AWS), uśredniając bloki 12 × 18 pikseli.
 
