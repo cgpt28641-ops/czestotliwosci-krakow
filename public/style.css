@@ -83,6 +83,9 @@ section.now h2 small{color:var(--mut2);font-weight:500;font-size:12px;font-varia
 .panel{margin:12px;padding:10px 0 4px;background:rgba(17,26,44,.65);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow)}
 .bar{display:flex;gap:6px;overflow-x:auto;padding:4px 12px 8px;scrollbar-width:none}
 .bar::-webkit-scrollbar{display:none}
+#cats{flex-wrap:wrap;overflow:visible}
+.chip.allnone{color:var(--mut2);font-size:12px;padding:6px 10px;border-style:dashed}
+@media (max-width:600px){#cats .chip{padding:5px 10px;font-size:12.5px}}
 .chip{flex:0 0 auto;border:1px solid var(--line2);background:var(--card2);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500;
   display:flex;align-items:center;gap:7px;cursor:pointer;color:var(--mut2);user-select:none}
 .chip:hover{border-color:#3b4f75;color:var(--txt)}

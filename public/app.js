@@ -123,6 +123,16 @@
 
   // ---------- filtry ----------
   const cats = $("cats");
+  const setAllCats = (on) => {
+    for (const k of Object.keys(CATS)) on ? activeCats.add(k) : activeCats.delete(k);
+    cats.querySelectorAll(".chip.cat").forEach((b) => b.classList.toggle("off", !on));
+    LS.set("ck_cats", [...activeCats]); render();
+  };
+  [["Wszystkie", true], ["Żadna", false]].forEach(([n, on]) => {
+    const b = document.createElement("button");
+    b.className = "chip allnone"; b.textContent = n; b.onclick = () => setAllCats(on);
+    cats.appendChild(b);
+  });
   Object.entries(CATS).forEach(([k, c]) => {
     const b = document.createElement("button");
     b.className = "chip cat" + (activeCats.has(k) ? "" : " off");
