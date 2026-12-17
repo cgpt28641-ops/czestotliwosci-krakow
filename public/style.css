@@ -112,6 +112,9 @@ h1 span{color:var(--txt)}
 .mt svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .mt:hover{color:var(--txt)}
 .mt.on{color:var(--acc2);background:var(--accd);border-color:var(--accl)}
+.mt.covoff{max-width:260px}
+.mt.covoff span{overflow:hidden;text-overflow:ellipsis}
+.mt.covoff svg{stroke-width:2.2}
 .legend{position:absolute;right:10px;bottom:10px;z-index:500;max-width:min(560px,calc(100% - 70px));font-size:12.5px;color:var(--mut2);line-height:1.45;
   background:rgba(14,15,19,.94);border:1px solid var(--line2);border-radius:9px;padding:8px 12px}
 .legend b{color:var(--txt)}

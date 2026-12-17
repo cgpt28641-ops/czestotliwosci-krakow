@@ -331,17 +331,26 @@
     if (e.target.closest("label")) return;
     if (act === "yes" || act === "no") return openReport(s, act === "yes");
     if (act === "terrain") return focus(s.id, true);
-    if (!s.local) focus(s.id, true);
+    if (!s.local) focusId === s.id ? unfocus() : focus(s.id, true);
   });
 
   const DEFAULT_LEGEND = "Dotknij stację na mapie lub na liście, żeby zobaczyć jej zasięg.";
+  function unfocus() {
+    if (!focusId) return;
+    focusId = null; covGen++; focusLayer.clearLayers(); map.closePopup();
+    $("legend").textContent = DEFAULT_LEGEND; $("tCovOff").hidden = true;
+    drawReports(); document.querySelectorAll(".card.focus").forEach((e) => e.classList.remove("focus"));
+  }
+  $("tCovOff").onclick = unfocus;
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && focusId && !document.querySelector("dialog[open]")) unfocus(); });
   function focus(id, scroll) {
     const s = byId[id]; if (!s) return;
     focusId = id; focusLayer.clearLayers(); covGen++;
     document.querySelectorAll(".card.focus").forEach((e) => e.classList.remove("focus"));
     const ce = document.querySelector(`.card[data-id="${id}"]`); if (ce) ce.classList.add("focus");
     $("legend").innerHTML = `Pokazuję: <b>${esc(s.name)}</b> · raporty tylko dla tej stacji · <a href="#" id="unfocus">pokaż wszystko</a><div id="covinfo"></div>`;
-    $("unfocus").onclick = (ev) => { ev.preventDefault(); focusId = null; covGen++; focusLayer.clearLayers(); $("legend").textContent = DEFAULT_LEGEND; drawReports(); document.querySelectorAll(".card.focus").forEach((e) => e.classList.remove("focus")); };
+    $("unfocus").onclick = (ev) => { ev.preventDefault(); unfocus(); };
+    $("tCovOff").title = "Wyłącz nakładkę zasięgu: " + s.name + " (Esc)"; $("tCovOff").hidden = false;
     if (!s.local) {
       const c = CATS[s.cat].color;
       const circ = L.circle(s.pos, { radius: effR(s) * 1000, color: c, weight: 2, dashArray: "6 5", fillColor: c, fillOpacity: 0.06, interactive: false }).addTo(focusLayer);
