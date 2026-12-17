@@ -11,6 +11,13 @@
   // ---------- stan ----------
   let me = RYNEK.slice(), meIsGps = false;
   const activeCats = new Set(LS.get("ck_cats", Object.keys(CATS)));
+  // nowe kategorie (np. po podziale „Inne służby”) włączone domyślnie także u osób z zapisanymi filtrami
+  {
+    const known = LS.get("ck_cats_known", ["lot", "amat", "sat", "kolej", "psp", "med", "sluzby", "firmy", "pmr"]);
+    for (const k of Object.keys(CATS)) if (!known.includes(k)) activeCats.add(k);
+    for (const k of [...activeCats]) if (!CATS[k]) activeCats.delete(k);
+    LS.set("ck_cats_known", Object.keys(CATS)); LS.set("ck_cats", [...activeCats]);
+  }
   let radio = LS.get("ck_radio", "all");
   const picked = new Set(LS.get("ck_picked", []));
   let focusId = null;
@@ -19,7 +26,7 @@
   const PLACE = { ulica: { f: 1, h: 1.5 }, balkon: { f: 1.3, h: 10 }, wysoko: { f: 1.7, h: 35 }, wzgorze: { f: 1.6, h: 1.5 }, samochod: { f: 1.35, h: 2 } };
   const ANT = { fabryczna: 1, nagoya: 1.25 };
   // Moc wypromieniowana nadajników [dBm EIRP], gdy stacja nie ma własnej (pole erp w data.js)
-  const EIRP = { lot: 46, amat: 46, kolej: 43, psp: 46, med: 46, sluzby: 44, firmy: 42, pmr: 27, sat: 40 };
+  const EIRP = { lot: 46, amat: 46, kolej: 43, psp: 46, med: 46, pol: 44, sm: 42, gopr: 44, kryzys: 44, lasy: 44, firmy: 42, pmr: 27, sat: 40 };
   const modelable = (s) => !s.local && s.cat !== "sat";
   $("place").value = LS.get("ck_place", "ulica");
   $("ant").value = LS.get("ck_ant", "fabryczna");
