@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
+<meta name="theme-color" content="#0e1116">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Co złapię">
@@ -17,17 +17,17 @@
 <body>
 <header>
   <div class="brand">
-    <div class="logo" aria-hidden="true">📻</div>
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="#15191f" stroke="#2a313b"/><path d="M16 22V12" stroke="#f2b544" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="11" r="2" fill="#f2b544"/><path d="M11.5 15.5a6.4 6.4 0 0 1 0-9M20.5 6.5a6.4 6.4 0 0 1 0 9M8.6 18.4a10.5 10.5 0 0 1 0-14.8M23.4 3.6a10.5 10.5 0 0 1 0 14.8" stroke="#f2b544" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".75"/><path d="M11 27h10" stroke="#5b6573" stroke-width="2" stroke-linecap="round"/></svg>
     <div>
-      <h1>Co złapię w radiu</h1>
-      <div class="sub">Kraków i okolice (~50 km) · Baofeng K6 i DM-32 · dane z <span id="ddate"></span></div>
+      <h1>Co złapię w radiu <span>Kraków</span></h1>
+      <div class="sub">Nasłuch w promieniu ~50 km · Baofeng K6 / DM-32 · dane z <span id="ddate"></span></div>
     </div>
   </div>
   <span class="net" id="net">online</span>
 </header>
 
 <section class="now">
-  <h2>🎧 Teraz włącz <small id="nowwhen"></small></h2>
+  <h2><span>Teraz warto włączyć</span> <small id="nowwhen"></small></h2>
   <div class="nowlist" id="nowlist"></div>
 </section>
 
@@ -36,9 +36,9 @@
 <div id="mapwrap">
   <div id="map"></div>
   <div class="maptools">
-    <button class="mt" id="tPlanes">✈️ Samoloty</button>
-    <button class="mt on" id="tReports">📍 Raporty</button>
-    <button class="mt" id="tRanges">◎ Zasięgi</button>
+    <button class="mt" id="tPlanes">Samoloty</button>
+    <button class="mt on" id="tReports">Raporty</button>
+    <button class="mt" id="tRanges">Zasięgi</button>
   </div>
 </div>
 <div class="legend" id="legend">Dotknij stację na mapie lub na liście, żeby zobaczyć jej zasięg.</div>
@@ -52,19 +52,19 @@
 <div class="bar" id="cats"></div>
 <div class="bar" id="radios"></div>
 <div class="row">
-  <button class="main" id="locate">📍 Moja lokalizacja</button>
+  <button class="main" id="locate">Moja lokalizacja</button>
   <select class="sel" id="place" title="Gdzie stoisz">
-    <option value="ulica">🚶 Ulica</option>
-    <option value="balkon">🏢 Balkon / piętro</option>
-    <option value="wysoko">🏙️ Wysoki blok / wieża</option>
-    <option value="wzgorze">⛰️ Wzgórze</option>
-    <option value="samochod">🚗 Auto, antena na dachu</option>
+    <option value="ulica">Ulica</option>
+    <option value="balkon">Balkon / piętro</option>
+    <option value="wysoko">Wysoki blok / wieża</option>
+    <option value="wzgorze">Wzgórze</option>
+    <option value="samochod">Auto, antena na dachu</option>
   </select>
   <select class="sel" id="ant" title="Antena">
     <option value="fabryczna">Antena fabryczna</option>
     <option value="nagoya">Nagoya / dłuższa</option>
   </select>
-  <label class="chip"><input type="checkbox" id="onlyIn" style="margin:0"> tylko w zasięgu</label>
+  <label class="chk"><input type="checkbox" id="onlyIn"> tylko w zasięgu</label>
   <span id="where">Liczę od Rynku Głównego</span>
 </div>
 </section>
@@ -77,8 +77,8 @@
     <li><b>Kolorowa mapa</b> po dotknięciu stacji to zasięg policzony z modelu: ukształtowanie terenu (mapa wysokości), zabudowa i lasy (ESA WorldCover), krzywizna Ziemi i uginanie się fal za przeszkodami (ITU-R P.526), tłumienie budynków wokół Ciebie (ITU-R P.2108) i szum miejski (ITU-R P.372). Zielone = mocny sygnał, żółte = słaby, pomarańczowe = na granicy słyszalności.</li>
     <li><b>Dotknij mapy</b> przy wybranej stacji, żeby sprawdzić sygnał w dowolnym miejscu. „Gdzie stoisz” i „Antena” zmieniają wynik – np. balkon albo wysoki blok wyciąga Cię ponad zabudowę.</li>
     <li><b>Przy każdej stacji</b> widać szacowany poziom sygnału u Ciebie (np. „≈ −98 dBm”) i ewentualną przeszkodę na trasie. To model, nie pomiar: moc nadajników jest przyjęta typowa dla rodzaju stacji, a pojedynczy budynek może dać ±10 dB. Najlepiej sprawdzać raportami odbioru.</li>
-    <li><b>Kółka (◎ Zasięgi)</b> to tylko zgrubny szacunek, używany też bez internetu, zanim pobiorą się dane terenu.</li>
-    <li><b>Lotnicze:</b> kółko dotyczy nadajnika naziemnego. Pilotów słychać z 100+ km, bo nadają z wysokości – włącz warstwę ✈️, żeby widzieć, kto jest nad Tobą.</li>
+    <li><b>Kółka (Zasięgi)</b> to tylko zgrubny szacunek, używany też bez internetu, zanim pobiorą się dane terenu.</li>
+    <li><b>Lotnicze:</b> kółko dotyczy nadajnika naziemnego. Pilotów słychać z 100+ km, bo nadają z wysokości – włącz warstwę „Samoloty”, żeby widzieć, kto jest nad Tobą.</li>
     <li><b>Przemiennik</b> to stacja na wysokim maszcie, która odbiera radiotelefony na jednej częstotliwości („wejście”) i od razu nadaje to samo mocniej na drugiej („wyjście”). Do słuchania ustawiasz <b>tylko wyjście</b> – to ta duża liczba na karcie.</li>
     <li>Pewność danych: <span class="tag pewna">pewna</span> oficjalny wykaz UKE / aktualna baza · <span class="tag prawdopodobna">prawdopodobna</span> nieoficjalne lub niepełne · <span class="tag stara">stara</span> sprzed lat, do sprawdzenia nasłuchem.</li>
   </ul>

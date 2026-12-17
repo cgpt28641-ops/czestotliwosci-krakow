@@ -46,19 +46,19 @@ const SOURCES = {
 };
 
 const CATS = {
-  lot: { name: "Lotnicze", color: "#38bdf8" },
-  amat: { name: "Krótkofalarskie", color: "#fb923c" },
-  sat: { name: "Satelity", color: "#e879f9" },
-  kolej: { name: "Kolej", color: "#4ade80" },
-  psp: { name: "Straż pożarna", color: "#f87171" },
-  med: { name: "Pogotowie", color: "#f472b6" },
-  pol: { name: "Policja", color: "#818cf8" },
-  sm: { name: "Straże miejskie / gminy", color: "#a78bfa" },
-  gopr: { name: "GOPR / ratownictwo", color: "#e2e8f0" },
-  kryzys: { name: "Wojewoda / wojsko / SW", color: "#94a3b8" },
-  lasy: { name: "Lasy Państwowe", color: "#a3e635" },
-  firmy: { name: "Firmy i transport", color: "#2dd4bf" },
-  pmr: { name: "PMR / LPD", color: "#facc15" },
+  lot: { name: "Lotnicze", color: "#5fa8d3" },
+  amat: { name: "Krótkofalarskie", color: "#e0904a" },
+  sat: { name: "Satelity", color: "#b77fd1" },
+  kolej: { name: "Kolej", color: "#5fb67a" },
+  psp: { name: "Straż pożarna", color: "#d9625b" },
+  med: { name: "Pogotowie", color: "#d97a9e" },
+  pol: { name: "Policja", color: "#7b8fd9" },
+  sm: { name: "Straże miejskie / gminy", color: "#9b86d1" },
+  gopr: { name: "GOPR / ratownictwo", color: "#c8ced6" },
+  kryzys: { name: "Wojewoda / wojsko / SW", color: "#8a96a6" },
+  lasy: { name: "Lasy Państwowe", color: "#9cb84f" },
+  firmy: { name: "Firmy i transport", color: "#4fb3a6" },
+  pmr: { name: "PMR / LPD", color: "#d6b84a" },
 };
 
 const BALICE = [50.0778, 19.7847];

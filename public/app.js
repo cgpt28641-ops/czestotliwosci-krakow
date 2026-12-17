@@ -117,7 +117,7 @@
     for (const x of scored) { const k = mainFreq(x.s).toFixed(3); if (seen.has(k)) continue; seen.add(k); top.push(x); if (top.length === 6) break; }
     $("nowlist").innerHTML = top.map(({ s, why }) => `<div class="nowitem" style="--c:${CATS[s.cat].color}" data-id="${s.id}">
       <div class="f">${esc((s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s).toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0")))}</div>
-      <div class="n">${esc(s.name)}</div><div class="w">${esc(why)}</div></div>`).join("");
+      <div class="n">${esc(s.name)}</div><div class="w"><i></i>${esc(why)}</div></div>`).join("");
     $("nowlist").querySelectorAll(".nowitem").forEach((el) => (el.onclick = () => focus(el.dataset.id, true)));
   }
 
@@ -184,16 +184,21 @@
     }
     render();
   }
-  function losTag(id) {
+  // poziom sygnału: 0–4 kreski
+  function bars(st, l) {
+    let n;
+    if (l && !l.err) n = l.margin >= 20 ? 4 : l.margin >= 10 ? 3 : l.margin >= 4 ? 2 : l.margin >= 0 ? 1 : 0;
+    else n = st.cls === "in" ? 3 : st.cls === "edge" ? 1 : 0;
+    return `<span class="bars b${n}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+  }
+  function losMeta(id) {
     const l = losCache.get(id);
-    if (!l) return "";
-    if (l.err) return `<span class="tag">teren: brak danych</span>`;
-    const cls = l.margin >= 10 ? "los-ok" : l.margin >= 0 ? "los-mid" : "los-bad";
+    if (!l) return [];
+    if (l.err) return ["teren: brak danych"];
     const tip = `Zapas ${l.margin} dB ponad próg słyszalności · przeszkody na trasie: ${l.Lb} dB · zabudowa wokół Ciebie: ${l.lc} dB`;
-    let t = `<span class="tag ${cls}" title="${tip}">≈ ${String(l.dbm).replace("-", "−")} dBm</span>`;
-    if (l.Lb >= 15 && l.at > 0) t += `<span class="tag" title="${tip}">przeszkoda ~${l.at} km od nadajnika</span>`;
-    else if (l.Lb < 6) t += `<span class="tag los-ok">nadajnik w zasięgu wzroku</span>`;
-    return t;
+    if (l.Lb >= 15 && l.at > 0) return [`<span title="${tip}">przeszkoda ~${l.at} km od nadajnika</span>`];
+    if (l.Lb < 6) return [`<span title="${tip}">w zasięgu wzroku</span>`];
+    return [`<span title="${tip}">teren częściowo zasłania</span>`];
   }
 
   // ---------- render ----------
@@ -216,27 +221,32 @@
     });
   }
 
+  const CONF_TXT = { pewna: "dane pewne", prawdopodobna: "dane prawdopodobne", stara: "dane stare" };
   function card(s, st) {
     const c = CATS[s.cat];
-    const radioTxt = s.radio === "none" ? "szyfrowane – nie do odsłuchu" : s.radio === "dm32" ? "tylko DM-32" : s.mod === "AM" ? "K6 + DM-32 (AM)" : "K6 + DM-32";
+    const radioTxt = s.radio === "none" ? "szyfrowane – nie do odsłuchu" : s.radio === "dm32" ? "tylko DM-32" : "K6 + DM-32";
     const srcs = s.src.map((k) => `<a href="${esc(SOURCES[k].url)}" target="_blank" rel="noopener">${esc(SOURCES[k].name)}</a>`).join(" · ");
-    const rs = repStats(s.id);
+    const rs = repStats(s.id), l = losCache.get(s.id);
     const canPick = (s.chans || []).length > 0;
-    return `<div class="card${picked.has(s.id) ? " picked" : ""}" style="--c:${c.color}" data-id="${s.id}">
-      <div class="top"><div class="nm">${esc(s.name)}</div><div class="dist">${st.d == null ? "" : st.d.toFixed(1) + " km"}</div></div>
-      <div class="fq${s.f.length > 20 ? " long" : ""}" data-copy="${esc(s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s))}" title="Dotknij, żeby skopiować">${esc(s.f)} <small>MHz ${esc(s.mod)}</small></div>
-      ${s.dial && s.dial !== s.f ? `<div class="dial">ustaw: ${esc(s.dial)}</div>` : ""}
-      <div class="tags"><span class="tag ${st.cls}">${st.txt}</span>${losTag(s.id)}
-        <span class="tag">${c.name}</span><span class="tag">${radioTxt}</span><span class="tag ${s.conf}">${s.conf}</span>
-        ${s.tx ? '<span class="tag tx">TX z licencją</span>' : '<span class="tag">tylko nasłuch</span>'}
-        ${rs.y + rs.n ? `<span class="tag rep">raporty: ${rs.y}✓ ${rs.n}✗</span>` : ""}</div>
-      ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+    const dbm = l && !l.err ? `<span class="dbm">${String(l.dbm).replace("-", "−")} dBm</span>` : "";
+    const meta = [...losMeta(s.id), radioTxt, s.tx ? '<span class="txok">TX z licencją</span>' : "tylko nasłuch"];
+    if (rs.y + rs.n) meta.push(`raporty: ${rs.y} tak / ${rs.n} nie`);
+    return `<article class="card${picked.has(s.id) ? " picked" : ""}" style="--c:${c.color}" data-id="${s.id}">
+      <div class="top"><div class="cat"><i></i>${esc(c.name)}</div><div class="dist">${st.d == null ? "" : st.d.toFixed(1) + " km"}</div></div>
+      <div class="nm">${esc(s.name)}</div>
+      <div class="fqrow">
+        <div class="fq${s.f.length > 20 ? " long" : ""}" data-copy="${esc(s.dial && /^[\d.]+$/.test(s.dial) ? s.dial : mainFreq(s))}" title="Kliknij, żeby skopiować">${esc(s.f)}<small>MHz ${esc(s.mod)}</small></div>
+        <div class="sig ${st.cls}">${bars(st, l)}<span class="sigtxt">${esc(st.txt)}</span>${dbm}</div>
+      </div>
+      ${s.dial && s.dial !== s.f ? `<div class="dial">Ustaw: <span>${esc(s.dial)}</span></div>` : ""}
+      <div class="meta"><span class="conf ${s.conf}">${CONF_TXT[s.conf] || s.conf}</span>${meta.map((x) => `<span>${x}</span>`).join("")}</div>
+      ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}
       <div class="src">Źródło: ${srcs}</div>
       <div class="acts">
-        <button class="yes" data-act="yes">✓ Słyszę</button><button class="no" data-act="no">✗ Nie słyszę</button>
-        ${modelable(s) ? '<button data-act="terrain">🗺️ Mapa zasięgu</button>' : ""}
+        <button class="yes" data-act="yes">Słyszę</button><button class="no" data-act="no">Nie słyszę</button>
+        ${modelable(s) ? '<button data-act="terrain">Mapa zasięgu</button>' : ""}
         ${canPick ? `<label><input type="checkbox" data-act="pick" ${picked.has(s.id) ? "checked" : ""}> do radia</label>` : ""}
-      </div></div>`;
+      </div></article>`;
   }
 
   function render() {
@@ -384,12 +394,12 @@
   }
   function openReport(s, heard) {
     if (!meIsGps) {
-      toast("Najpierw ustaw lokalizację 📍");
+      toast("Najpierw ustaw lokalizację");
       $("locate").click();
       return;
     }
     repCtx = { s, heard };
-    $("rtitle").textContent = (heard ? "✓ Słyszę: " : "✗ Nie słyszę: ") + s.name;
+    $("rtitle").textContent = (heard ? "Słyszę: " : "Nie słyszę: ") + s.name;
     $("rheardwrap").style.display = heard ? "" : "none";
     repQ = 3; [...stars.children].forEach((x, j) => x.classList.toggle("on", j < 3));
     $("rradio").value = LS.get("ck_lastradio", s.radio === "dm32" ? "dm32" : "dm32");
@@ -434,15 +444,15 @@
         const fl = a.alt == null ? "?" : a.alt === 0 ? "ziemia" : a.alt >= 6000 ? "FL" + Math.round(a.alt / 100) : altM + " m";
         const heli = HELI.test(a.type || "");
         const icon = L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
-          html: heli ? `<div class="plane heli">🚁</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>`
+          html: heli ? `<div class="plane heli">H</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>`
                      : `<div class="plane" style="transform:rotate(${(a.track || 0) - 45}deg)">✈</div><div class="plabel">${esc(a.flight || a.reg || a.hex)} ${fl}</div>` });
         const nearKrk = km([a.lat, a.lon], [50.0617, 19.9373]) < 20;
         const hint = heli ? (nearKrk ? "Śmigłowiec nad Krakowem: zwykle Wieża 123.250 (strefa lotniska), czasem Zbliżanie 121.075" : "Śmigłowiec poza miastem: zwykle Kraków Informacja 119.275 (FIS)")
           : a.alt != null && a.alt < 6000 ? "Prawdopodobnie Wieża 123.250 / Zbliżanie 121.075" : "Wysoko – ruch przelotowy (kontrola obszaru), na lokalnych kanałach rzadko";
         L.marker([a.lat, a.lon], { icon }).bindPopup(`<b>${esc(a.flight || "—")}</b> ${esc(a.type)} ${esc(a.reg)}<br>wysokość: ${fl}${altM ? " (" + altM + " m)" : ""}<br>prędkość: ${a.gs ? Math.round(a.gs * 1.852) + " km/h" : "?"}<br><i>${hint}</i>`).addTo(planeLayer);
       }
-      $("legend").textContent = `✈️ ${d.ac ? d.ac.length : 0} samolotów w promieniu ~130 km · źródło: ${d.src || "brak"} · odświeżanie co 15 s`;
-    } catch { $("legend").textContent = "✈️ Brak danych o samolotach (offline?)"; }
+      $("legend").textContent = `${d.ac ? d.ac.length : 0} samolotów w promieniu ~130 km · źródło: ${d.src || "brak"} · odświeżanie co 15 s`;
+    } catch { $("legend").textContent = "Brak danych o samolotach (offline?)"; }
   }
 
   // ---------- eksport ----------
