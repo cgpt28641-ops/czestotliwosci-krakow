@@ -104,7 +104,8 @@
   const cats = $("cats");
   Object.entries(CATS).forEach(([k, c]) => {
     const b = document.createElement("button");
-    b.className = "chip" + (activeCats.has(k) ? "" : " off");
+    b.className = "chip cat" + (activeCats.has(k) ? "" : " off");
+    b.style.setProperty("--c", c.color);
     b.innerHTML = `<span class="dot" style="background:${c.color}"></span>${c.name}`;
     b.onclick = () => { activeCats.has(k) ? activeCats.delete(k) : activeCats.add(k); b.classList.toggle("off"); LS.set("ck_cats", [...activeCats]); render(); };
     cats.appendChild(b);

@@ -16,9 +16,12 @@
 </head>
 <body>
 <header>
-  <div>
-    <h1>📻 Co złapię w radiu</h1>
-    <div class="sub">Kraków i okolice (~50 km) · Baofeng K6 i DM-32 · dane z <span id="ddate"></span></div>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">📻</div>
+    <div>
+      <h1>Co złapię w radiu</h1>
+      <div class="sub">Kraków i okolice (~50 km) · Baofeng K6 i DM-32 · dane z <span id="ddate"></span></div>
+    </div>
   </div>
   <span class="net" id="net">online</span>
 </header>
@@ -28,6 +31,8 @@
   <div class="nowlist" id="nowlist"></div>
 </section>
 
+<main class="layout">
+<div class="mapcol">
 <div id="mapwrap">
   <div id="map"></div>
   <div class="maptools">
@@ -37,7 +42,10 @@
   </div>
 </div>
 <div class="legend" id="legend">Dotknij stację na mapie lub na liście, żeby zobaczyć jej zasięg.</div>
+</div>
 
+<div class="listcol">
+<section class="panel">
 <div class="row">
   <div class="search"><input id="q" type="search" placeholder="Szukaj: nazwa, miejsce albo częstotliwość (np. 148.8)" autocomplete="off"></div>
 </div>
@@ -59,6 +67,7 @@
   <label class="chip"><input type="checkbox" id="onlyIn" style="margin:0"> tylko w zasięgu</label>
   <span id="where">Liczę od Rynku Głównego</span>
 </div>
+</section>
 
 <div id="list"></div>
 
@@ -96,6 +105,8 @@
 </section>
 
 <footer>Dane orientacyjne · zasięgi szacunkowe · mapa © OpenStreetMap · teren: Mapzen Terrain Tiles (AWS) · samoloty: adsb.lol / adsb.fi</footer>
+</div>
+</main>
 
 <div id="exportbar">
   <b id="selcount">0 stacji do radia</b>
